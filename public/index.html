@@ -4,10 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="シフト表">
+<meta name="apple-mobile-web-app-title" content="Sushi Sada">
+<meta name="application-name" content="Sushi Sada">
 <meta name="theme-color" content="#F4F3EE">
-<title>シフト表</title>
+<title>Sushi Sada シフト表</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
   html{-webkit-text-size-adjust:100%;touch-action:manipulation}
@@ -430,7 +436,7 @@ function headerHTML(){
   return `
   <header class="app-head sticky top-0 z-30" style="padding-top:env(safe-area-inset-top)">
     <div class="mx-auto max-w-5xl flex items-center justify-between gap-2 px-3 sm:px-4 py-2">
-      <h1 class="flex items-center gap-1.5 sm:gap-2 text-lg sm:text-2xl font-bold tracking-wide shrink-0">${I.cal}シフト表</h1>
+      <h1 class="flex items-center gap-2 text-lg sm:text-2xl font-bold tracking-wide shrink-0"><img src="/favicon.png" alt="Sushi Sada" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-[#D9D6CA] bg-[#F4F3EE] shrink-0"><span class="leading-tight">${adm ? '<span class="hidden sm:inline">Sushi Sada </span>シフト表' : '<span class="block text-xs sm:text-sm font-semibold opacity-75">Sushi Sada</span><span class="block">シフト表</span>'}</span></h1>
       <div class="flex items-center gap-1.5 sm:gap-2">
         ${adm ? `<button class="btn btn-white px-2.5 sm:px-4 text-sm sm:text-lg" data-act="staffmgr">${I.users}<span>スタッフ</span></button>` : ''}
         ${adm ? `<button class="btn btn-white px-2.5 sm:px-4 text-sm sm:text-lg" data-act="pinmgr">${I.key}<span class="hidden sm:inline">暗証番号</span><span class="sm:hidden">PIN</span></button>` : ''}
