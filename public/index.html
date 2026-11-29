@@ -117,6 +117,7 @@ const db = getFirestore(fbApp);
 const WD = ['月','火','水','木','金','土','日'];
 const PIN_DOMAIN = 'sushi-sada-pin:v1:';
 const LOCK_KEY = 'shiftApp.pinLock.v1';
+const HOL_KEY = 'shiftApp.jpHolidays.v1';
 
 /* ---------- helpers ---------- */
 const pad = n => String(n).padStart(2,'0');
@@ -128,7 +129,13 @@ const fmtT = m => `${Math.floor(m/60)}:${pad(m%60)}`;
 const fmtH = m => { const h = m/60; return (Number.isInteger(h) ? h : h.toFixed(1)) + '時間'; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tone = s => s < 720 ? 'tm-y' : (s < 960 ? 'tm-b' : 'tm-p');
-const wdc = d => d.i === 5 ? 'text-[#2F6DB5]' : d.i === 6 ? 'text-[#C0392B]' : '';
+let holidays = {};
+const holidayOf = k => holidays[k] || '';
+const wdc = d => (d.i === 6 || holidayOf(d.key)) ? 'text-[#C0392B]' : d.i === 5 ? 'text-[#2F6DB5]' : '';
+const holPill = (k, cls='text-sm px-2.5 py-0.5') => {
+  const h = holidayOf(k);
+  return h ? `<span class="rounded-full bg-[#C0392B] text-white font-bold ${cls}">${esc(h)}</span>` : '';
+};
 
 function sha256Fallback(ascii){
   const K = [
@@ -381,6 +388,74 @@ function startSync(){
   subscribeMeta();
   subscribeStaff();
   subscribeShifts(true);
+  loadHolidays();
+}
+
+let holLoading = false;
+let holLastFetch = 0;
+function readHolidayCache(){
+  try{
+    const r = JSON.parse(localStorage.getItem(HOL_KEY));
+    if (r && r.map && typeof r.map === 'object'){
+      holidays = r.map;
+      holLastFetch = Number(r.fetchedAt) || 0;
+    }
+  }catch(e){}
+}
+function saveHolidayCache(){
+  try{ localStorage.setItem(HOL_KEY, JSON.stringify({ fetchedAt: holLastFetch, map: holidays })); }catch(e){}
+}
+readHolidayCache();
+
+async function fetchYearFallback(year){
+  const r = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/JP`);
+  if (!r.ok) throw new Error('nager status ' + r.status);
+  const arr = await r.json();
+  if (!Array.isArray(arr)) return {};
+  const out = {};
+  arr.forEach(x => { if (x && x.date && (x.localName || x.name)) out[x.date] = x.localName || x.name; });
+  return out;
+}
+
+async function loadHolidays(force = false){
+  if (holLoading) return;
+  const now = new Date(), y = now.getFullYear();
+  const stale = !holLastFetch || (Date.now() - holLastFetch) > 12 * 3600 * 1000;
+  const hasYear = yr => Object.keys(holidays).some(k => k.startsWith(String(yr) + '-'));
+  if (!force && !stale && hasYear(y - 1) && hasYear(y) && hasYear(y + 1)) return;
+  holLoading = true;
+  try{
+    let merged = { ...holidays };
+    let ok = false;
+    try{
+      const res = await fetch('https://holidays-jp.github.io/api/v1/date.json', { cache: 'no-cache' });
+      if (res.ok){
+        const obj = await res.json();
+        if (obj && typeof obj === 'object'){
+          Object.assign(merged, obj);
+          ok = true;
+        }
+      }
+    }catch(e){}
+    const missing = [y - 1, y, y + 1].filter(yr => !Object.keys(merged).some(k => k.startsWith(String(yr) + '-')));
+    if (missing.length){
+      const lists = await Promise.allSettled(missing.map(fetchYearFallback));
+      lists.forEach(item => {
+        if (item.status === 'fulfilled'){
+          Object.assign(merged, item.value);
+          ok = true;
+        }
+      });
+    }
+    if (ok){
+      holidays = merged;
+      holLastFetch = Date.now();
+      saveHolidayCache();
+      render();
+    }
+  }finally{
+    holLoading = false;
+  }
 }
 
 const getShift = (key,id) => (data.shifts[key] && data.shifts[key][id]) || null;
@@ -557,9 +632,11 @@ function matrixHTML(C){
   let h = `<div class="grid" style="grid-template-columns:108px repeat(7,minmax(0,1fr));column-gap:2px">`;
   h += `<div></div>`;
   C.days.forEach(d => {
-    h += `<div class="px-[3px] pb-[3px] flex"><div class="dh ${d.isToday?'dh-today':''} ${d.isPast?'past':''}">
+    const hol = holidayOf(d.key);
+    h += `<div class="px-[3px] pb-[3px] flex"><div class="dh ${d.isToday?'dh-today':''} ${!d.isToday&&hol?'!border-[#DF9B92] !bg-[#FFF7F6]':''} ${d.isPast?'past':''}">
       <div class="text-xl font-bold ${wdc(d)}">${d.w}</div>
-      <div class="tnum text-base font-semibold">${d.m}/${d.day}</div>
+      <div class="tnum text-base font-semibold ${!d.isToday&&hol?'text-[#C0392B]':''}">${d.m}/${d.day}</div>
+      ${hol ? `<div class="text-[11px] font-bold leading-tight truncate max-w-full px-1 ${d.isToday?'text-white':'text-[#C0392B]'}">${esc(hol)}</div>` : ''}
       ${d.isToday ? '<div class="text-sm font-bold">今日</div>' : ''}
     </div></div>`;
   });
@@ -602,9 +679,10 @@ function dayDetailHTML(d, C){
   working.sort((a,b) => a.sh.s - b.sh.s || a.sh.e - b.sh.e);
 
   let h = `<div id="dayDetail" class="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-    <div class="flex items-center gap-2">
-      <span class="text-xl font-bold tnum">${d.m}月${d.day}日（${d.w}）</span>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-xl font-bold tnum ${holidayOf(d.key)?'text-[#C0392B]':''}">${d.m}月${d.day}日（${d.w}）</span>
       ${d.isToday ? '<span class="rounded-full bg-[#1F5FA8] text-white text-base font-bold px-3 py-0.5">今日</span>' : ''}
+      ${holPill(d.key)}
     </div>
     <div class="text-xl font-bold tnum">出勤 ${working.length}人</div>
   </div>`;
@@ -628,11 +706,12 @@ function dayDetailHTML(d, C){
 
 function phoneDayHTML(C){
   let h = `<div class="grid grid-cols-7 gap-1.5">` + C.days.map(d => {
-    const sel = d.key === ui.selDate;
-    return `<button class="btn ${sel?'btn-dark':'btn-white'} ${d.isToday&&!sel?'today-btn':''} ${d.isPast&&!sel?'past':''} flex-col gap-0 h-[76px] px-0" data-act="day" data-date="${d.key}">
+    const sel = d.key === ui.selDate, hol = holidayOf(d.key);
+    const holBtn = !sel && !d.isToday && hol ? 'style="--bg:#FFF7F6;--bd:#D98880"' : '';
+    return `<button class="btn ${sel?'btn-dark':'btn-white'} ${d.isToday&&!sel?'today-btn':''} ${d.isPast&&!sel?'past':''} flex-col gap-0 h-[76px] px-0" ${holBtn} data-act="day" data-date="${d.key}">
       <span class="text-lg font-bold ${sel?'':wdc(d)}">${d.w}</span>
-      <span class="text-2xl font-bold tnum">${d.day}</span>
-      <span class="block w-2 h-2 rounded-full ${d.isToday ? (sel?'bg-white':'bg-[#1F5FA8]') : 'opacity-0'}"></span>
+      <span class="text-2xl font-bold tnum ${sel?'':hol?'text-[#C0392B]':''}">${d.day}</span>
+      <span class="block w-2 h-2 rounded-full ${d.isToday ? (sel?'bg-white':'bg-[#1F5FA8]') : (hol ? (sel?'bg-white':'bg-[#C0392B]') : 'opacity-0')}"></span>
     </button>`;
   }).join('') + `</div>`;
   const d = C.days.find(x => x.key === ui.selDate);
@@ -661,6 +740,15 @@ function monthTotalsHTML(C){
     }).join('') + `</div></div>`;
 }
 
+function monthHolidaysHTML(C){
+  const list = C.days.filter(d => holidayOf(d.key));
+  if (!list.length) return '';
+  return `<div class="mt-3 flex flex-wrap items-center gap-2">
+    <span class="text-sm sm:text-base font-bold text-[#C0392B]">祝日：</span>` +
+    list.map(d => `<button class="rounded-full border border-[#DF9B92] bg-[#FFF5F5] text-[#C0392B] px-3 py-1 text-sm font-bold tnum cursor-pointer hover:bg-[#FDECE9]" data-act="day" data-date="${d.key}" data-jump="1">${d.m}/${d.day} ${esc(holidayOf(d.key))}</button>`).join('') +
+  `</div>`;
+}
+
 function monthBoardHTML(C){
   const blankPhone = `<div class="md:hidden rounded-xl bg-[#EAE7DC]/55 h-[64px]"></div>`;
   const blankDesk = `<div class="hidden md:block rounded-xl bg-[#EAE7DC]/55 min-h-[112px]"></div>`;
@@ -669,13 +757,15 @@ function monthBoardHTML(C){
 
   const cells = C.days.map(d => {
     const sel = d.key === ui.selDate;
+    const hol = holidayOf(d.key);
     const working = [];
     data.staff.forEach(st => { const sh = getShift(d.key, st.id); if (sh) working.push({st, sh}); });
     working.sort((a,b) => a.sh.s - b.sh.s || a.sh.e - b.sh.e);
 
-    const phoneCell = `<button class="md:hidden btn ${sel?'btn-dark':'btn-white'} ${d.isToday&&!sel?'today-btn':''} ${d.isPast&&!sel?'past':''} flex-col gap-0.5 h-[64px] px-0.5" data-act="day" data-date="${d.key}" data-jump="1">
+    const phoneHolStyle = !sel && !d.isToday && hol ? 'style="--bg:#FFF5F5;--bd:#D98880"' : '';
+    const phoneCell = `<button class="md:hidden btn ${sel?'btn-dark':'btn-white'} ${d.isToday&&!sel?'today-btn':''} ${d.isPast&&!sel?'past':''} flex-col gap-0.5 h-[64px] px-0.5" ${phoneHolStyle} data-act="day" data-date="${d.key}" data-jump="1">
       <span class="text-xl font-bold tnum leading-none ${sel?'':wdc(d)}">${d.day}</span>
-      <span class="text-xs font-bold tnum leading-none ${sel?'opacity-90':working.length?'text-[#1F5FA8]':'opacity-45'}">${working.length}人</span>
+      <span class="text-xs font-bold tnum leading-none ${sel?'opacity-90':hol?'text-[#C0392B]':working.length?'text-[#1F5FA8]':'opacity-45'}">${hol?'祝 ':''}${working.length}人</span>
     </button>`;
 
     const items = working.slice(0, 4).map(({st, sh}) =>
@@ -683,16 +773,19 @@ function monthBoardHTML(C){
     ).join('') + (working.length > 4 ? `<div class="text-xs font-bold text-[#6B6858] px-1">他 ${working.length - 4}人</div>` : '');
 
     const deskStyle = sel
-      ? 'border-[#2B2A26] bg-white ring-2 ring-[#2B2A26]'
+      ? (hol ? 'border-[#C0392B] bg-white ring-2 ring-[#C0392B]' : 'border-[#2B2A26] bg-white ring-2 ring-[#2B2A26]')
       : d.isToday
         ? 'border-[#1F5FA8] bg-[#EBF3FC]'
-        : 'border-[#D9D6CA] bg-[#FBFAF6] hover:border-[#8C887A]';
+        : hol
+          ? 'border-[#DF9B92] bg-[#FFF7F6] hover:border-[#C0392B]'
+          : 'border-[#D9D6CA] bg-[#FBFAF6] hover:border-[#8C887A]';
 
     const deskCell = `<button class="hidden md:flex flex-col justify-start text-left rounded-xl border-2 p-1.5 min-h-[112px] gap-1 cursor-pointer transition ${deskStyle} ${d.isPast&&!sel&&!d.isToday?'opacity-60':''}" data-act="day" data-date="${d.key}" data-jump="1">
       <div class="w-full flex items-center justify-between gap-1">
-        <span class="text-base font-bold tnum leading-none ${d.isToday?'text-[#1F5FA8]':wdc(d)}">${d.day}${d.isToday?' <span class="text-xs">今日</span>':''}</span>
+        <span class="text-base font-bold tnum leading-none ${d.isToday&&!hol?'text-[#1F5FA8]':wdc(d)}">${d.day}${d.isToday?' <span class="text-xs">今日</span>':''}</span>
         <span class="text-xs font-bold tnum ${working.length?'text-[#1F5FA8]':'text-[#7A776C]'}">${working.length}人</span>
       </div>
+      ${hol ? `<div class="w-full text-[11px] font-bold text-[#C0392B] leading-tight truncate">${esc(hol)}</div>` : ''}
       <div class="w-full space-y-1 mt-0.5">${items || '<div class="text-xs font-semibold text-[#7A776C] pt-1">休み</div>'}</div>
     </button>`;
 
@@ -702,6 +795,7 @@ function monthBoardHTML(C){
   const d = C.days.find(x => x.key === ui.selDate);
   return calWeekHeadHTML()
     + `<div class="grid grid-cols-7 gap-1 md:gap-2">${lead}${cells}${trail}</div>`
+    + monthHolidaysHTML(C)
     + dayDetailHTML(d, C)
     + monthTotalsHTML(C);
 }
@@ -712,8 +806,12 @@ function todayStaffCard(id, C){
   const td = C.days.find(d => d.isToday);
   if (!td) return '';
   const sh = getShift(td.key, id);
+  const hol = holidayOf(td.key);
   return `<div class="card ${sh ? tone(sh.s) : 'tm-off'} p-5 text-center">
-    <div class="text-lg sm:text-xl font-bold">${esc(st.name)}さん　今日 ${td.m}月${td.day}日（${td.w}）</div>
+    <div class="text-lg sm:text-xl font-bold flex flex-wrap items-center justify-center gap-2">
+      <span>${esc(st.name)}さん　今日 ${td.m}月${td.day}日（${td.w}）</span>
+      ${hol ? holPill(td.key, 'text-sm px-2.5 py-0.5') : ''}
+    </div>
     ${sh
       ? `<div class="mt-2 text-4xl sm:text-5xl font-bold tnum">${fmtT(sh.s)}<span class="mx-1.5 text-2xl sm:text-3xl">〜</span>${fmtT(sh.e)}</div>
          <div class="mt-1 text-xl font-bold tnum">${fmtH(sh.e - sh.s)}</div>`
@@ -728,12 +826,13 @@ function staffMonthView(id, C){
   const cells = C.days.map(d => {
     const sh = getShift(d.key, id);
     const sel = d.key === ui.selDate;
+    const hol = holidayOf(d.key);
     const toneCls = sh ? tone(sh.s) : 'tm-off';
-    const ring = sel ? 'ring-2 ring-[#2B2A26]' : (d.isToday ? 'ring-2 ring-[#1F5FA8]' : '');
+    const ring = sel ? 'ring-2 ring-[#2B2A26]' : (d.isToday ? 'ring-2 ring-[#1F5FA8]' : (hol ? '!border-[#C0392B]' : ''));
     return `<button class="card ${toneCls} ${ring} ${d.isPast&&!sel&&!d.isToday?'past':''} flex flex-col items-center justify-between p-1 sm:p-1.5 min-h-[68px] sm:min-h-[84px] text-center cursor-pointer" data-act="day" data-date="${d.key}">
       <div class="w-full flex items-center justify-between text-xs sm:text-sm font-bold leading-none">
         <span class="${wdc(d)} tnum">${d.day}</span>
-        ${d.isToday ? '<span class="rounded bg-[#1F5FA8] text-white px-1 text-[10px]">今日</span>' : ''}
+        ${d.isToday ? '<span class="rounded bg-[#1F5FA8] text-white px-1 text-[10px]">今日</span>' : (hol ? '<span class="rounded bg-[#C0392B] text-white px-1 text-[10px]">祝</span>' : '')}
       </div>
       ${sh
         ? `<div class="my-auto text-[11px] sm:text-sm font-bold leading-tight tnum"><div>${fmtT(sh.s)}</div><div>${fmtT(sh.e)}</div></div>`
@@ -743,9 +842,13 @@ function staffMonthView(id, C){
 
   const selDay = C.days.find(x => x.key === ui.selDate);
   const selSh = getShift(selDay.key, id);
-  const selCard = `<div class="mt-4 card ${selSh?tone(selSh.s):'tm-off'} p-4 flex items-center justify-between gap-3">
-    <div class="text-xl font-bold tnum">${selDay.m}月${selDay.day}日（${selDay.w}）${selDay.isToday?' <span class="ml-1 rounded-full bg-[#1F5FA8] text-white text-sm px-2.5 py-0.5">今日</span>':''}</div>
-    <div class="text-right">
+  const selCard = `<div id="dayDetail" class="mt-4 card ${selSh?tone(selSh.s):'tm-off'} p-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-2 text-xl font-bold tnum">
+      <span class="${holidayOf(selDay.key)?'text-[#C0392B]':''}">${selDay.m}月${selDay.day}日（${selDay.w}）</span>
+      ${selDay.isToday?'<span class="rounded-full bg-[#1F5FA8] text-white text-sm px-2.5 py-0.5">今日</span>':''}
+      ${holPill(selDay.key)}
+    </div>
+    <div class="text-right ml-auto">
       <div class="text-2xl font-bold tnum">${selSh ? `${fmtT(selSh.s)}〜${fmtT(selSh.e)}` : '休み'}</div>
       ${selSh ? `<div class="text-base font-semibold opacity-75 tnum">${fmtH(selSh.e - selSh.s)}</div>` : ''}
     </div>
@@ -758,6 +861,7 @@ function staffMonthView(id, C){
     </div>
     ${calWeekHeadHTML()}
     <div class="grid grid-cols-7 gap-1 sm:gap-2">${blank.repeat(C.leading)}${cells}${blank.repeat(C.trailing)}</div>
+    ${monthHolidaysHTML(C)}
     ${selCard}
   </div>`;
 }
@@ -771,9 +875,13 @@ function staffView(id, C){
     <span>${label}の出勤　<span class="tnum">${t.n}日</span></span><span class="tnum">合計 ${fmtH(t.m)}</span></div>`;
   h += `<div class="space-y-2">` + C.days.map(d => {
     const sh = getShift(d.key, id);
-    return `<div class="flex items-center gap-3 rounded-2xl px-3 py-2 ${d.isToday?'bg-[#D5E5F6] ring-2 ring-[#1F5FA8]':''} ${d.isPast?'past':''}">
-      <div class="w-16 shrink-0 text-center leading-tight"><div class="text-xl font-bold ${wdc(d)}">${d.w}</div><div class="tnum text-base font-semibold">${d.m}/${d.day}</div></div>
-      <div class="flex-1 card ${sh?tone(sh.s):'tm-off'} flex items-center justify-center h-[60px] ${sh?'text-2xl':'text-xl'} font-bold tnum">${sh ? `${fmtT(sh.s)} 〜 ${fmtT(sh.e)}` : '休み'}</div>
+    const hol = holidayOf(d.key);
+    return `<div class="flex items-center gap-3 rounded-2xl px-3 py-2 ${d.isToday?'bg-[#D5E5F6] ring-2 ring-[#1F5FA8]':(hol?'bg-[#FFF5F5]':'')} ${d.isPast?'past':''}">
+      <div class="w-16 shrink-0 text-center leading-tight"><div class="text-xl font-bold ${wdc(d)}">${d.w}</div><div class="tnum text-base font-semibold ${hol?'text-[#C0392B]':''}">${d.m}/${d.day}</div></div>
+      <div class="flex-1 min-w-0">
+        <div class="card ${sh?tone(sh.s):'tm-off'} flex items-center justify-center h-[60px] ${sh?'text-2xl':'text-xl'} font-bold tnum">${sh ? `${fmtT(sh.s)} 〜 ${fmtT(sh.e)}` : '休み'}</div>
+        ${hol ? `<div class="mt-1 text-center text-xs font-bold text-[#C0392B]">${esc(hol)}</div>` : ''}
+      </div>
       <div class="w-[76px] shrink-0 text-right tnum text-lg font-bold">${sh ? fmtH(sh.e - sh.s) : ''}</div>
     </div>`;
   }).join('') + `</div></div>`;
@@ -989,7 +1097,7 @@ function editModal(){
   return `<div class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/45" data-act="backdrop">
     <div class="w-full max-w-md bg-[#FBFAF6] rounded-t-3xl md:rounded-3xl border-2 border-[#2B2A26] px-4 pt-4" style="padding-bottom:max(1rem,env(safe-area-inset-bottom));max-height:100dvh;overflow-y:auto" role="dialog" aria-modal="true">
       <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0"><div class="text-2xl font-bold break-all">${esc(st.name)}さん</div><div class="text-xl font-semibold tnum">${dt.getMonth()+1}月${dt.getDate()}日（${w}）</div></div>
+        <div class="min-w-0"><div class="text-2xl font-bold break-all">${esc(st.name)}さん</div><div class="flex flex-wrap items-center gap-2 text-xl font-semibold tnum"><span class="${holidayOf(e.date)?'text-[#C0392B]':''}">${dt.getMonth()+1}月${dt.getDate()}日（${w}）</span>${holPill(e.date)}</div></div>
         <button class="btn btn-white px-0 shrink-0" style="width:56px" data-act="close" ${ui.saving?'disabled':''} aria-label="閉じる">${I.x}</button>
       </div>
       ${e.hint ? '<div class="mt-1 text-base font-semibold text-[#6B6858]">いつもの時間を入れています</div>' : ''}
@@ -1380,11 +1488,12 @@ function checkDay(){
     lastDay = t;
     ui.selDate = null;
     subscribeShifts();
+    loadHolidays();
     render();
   }
 }
 setInterval(checkDay, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDay(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden){ checkDay(); loadHolidays(); } });
 
 render();
 startSync();
