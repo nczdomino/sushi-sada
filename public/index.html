@@ -510,7 +510,7 @@ function render(){
     const trailing = (7 - ((leading + daysInMonth) % 7)) % 7;
     const days = Array.from({length: daysInMonth}, (_, idx) => {
       const d = new Date(year, m - 1, idx + 1), key = ymd(d), i = (d.getDay() + 6) % 7;
-      return {i, w: WD[i], key, m, day: idx + 1, isToday: key === todayStr, isPast: key < todayStr};
+      return {i, w: WD[i], key, m, day: idx + 1, isToday: key === todayStr, isPast: ui.monthOffset === 0 && key < todayStr};
     });
     if (!days.some(x => x.key === ui.selDate)) ui.selDate = ui.monthOffset === 0 ? todayStr : days[0].key;
     C = {span: 'month', year, month: m, leading, trailing, days, todayStr, admin: ui.mode === 'admin'};
@@ -518,7 +518,7 @@ function render(){
     const base = addDays(mondayOf(now), ui.offset*7);
     const days = WD.map((w,i) => {
       const d = addDays(base,i), key = ymd(d);
-      return {i, w, key, m:d.getMonth()+1, day:d.getDate(), isToday:key===todayStr, isPast:key<todayStr};
+      return {i, w, key, m:d.getMonth()+1, day:d.getDate(), isToday:key===todayStr, isPast: ui.offset === 0 && key < todayStr};
     });
     if (!days.some(x => x.key === ui.selDate)) ui.selDate = ui.offset === 0 ? todayStr : days[0].key;
     C = {span: 'week', days, todayStr, admin: ui.mode === 'admin'};
@@ -796,24 +796,6 @@ function monthBoardHTML(C){
 }
 
 /* --- 個人表示（週・月） --- */
-function todayStaffCard(id, C){
-  const st = data.staff.find(s => s.id === id);
-  const td = C.days.find(d => d.isToday);
-  if (!td) return '';
-  const sh = getShift(td.key, id);
-  const hol = holidayOf(td.key);
-  return `<div class="card ${sh ? tone(sh.s) : 'tm-off'} p-4 text-center">
-    <div class="text-base sm:text-xl font-bold flex flex-wrap items-center justify-center gap-2">
-      <span>${esc(st.name)}さん　今日 ${td.m}月${td.day}日（${td.w}）</span>
-      ${hol ? holPill(td.key, 'text-xs sm:text-sm px-2.5 py-0.5') : ''}
-    </div>
-    ${sh
-      ? `<div class="mt-1.5 text-3xl sm:text-5xl font-bold tnum">${fmtT(sh.s)}<span class="mx-1.5 text-xl sm:text-3xl">〜</span>${fmtT(sh.e)}</div>
-         <div class="mt-1 text-lg sm:text-xl font-bold tnum">${fmtH(sh.e - sh.s)}</div>`
-      : `<div class="mt-1.5 text-4xl sm:text-5xl font-bold">休み</div>`}
-  </div>`;
-}
-
 function staffMonthView(id, C){
   const st = data.staff.find(s => s.id === id);
   const t = totals(id, C.days);
@@ -861,22 +843,22 @@ function staffMonthView(id, C){
 }
 
 function staffView(id, C){
+  const st = data.staff.find(s => s.id === id);
   const t = totals(id, C.days);
   const label = periodLabel(C);
-  let h = `<div class="mx-auto max-w-2xl mt-4">`;
-  h += todayStaffCard(id, C);
-  h += `<div class="mt-5 mb-2 flex flex-wrap items-center justify-between gap-x-3 text-lg sm:text-xl font-bold">
-    <span>${label}の出勤　<span class="tnum">${t.n}日</span></span><span class="tnum">合計 ${fmtH(t.m)}</span></div>`;
-  h += `<div class="space-y-2">` + C.days.map(d => {
+  let h = `<div class="mx-auto max-w-2xl mt-3">`;
+  h += `<div class="mb-2 flex flex-wrap items-center justify-between gap-x-3 text-base sm:text-xl font-bold">
+    <span>${esc(st.name)}さん　${label}の出勤 <span class="tnum">${t.n}日</span></span><span class="tnum">合計 ${fmtH(t.m)}</span></div>`;
+  h += `<div class="space-y-1.5">` + C.days.map(d => {
     const sh = getShift(d.key, id);
     const hol = holidayOf(d.key);
-    return `<div class="flex items-center gap-3 rounded-2xl px-3 py-2 ${d.isToday?'bg-[#D5E5F6] ring-2 ring-[#1F5FA8]':(hol?'bg-[#FFF5F5]':'')} ${d.isPast?'past':''}">
-      <div class="w-16 shrink-0 text-center leading-tight"><div class="text-xl font-bold ${wdc(d)}">${d.w}</div><div class="tnum text-base font-semibold ${hol?'text-[#C0392B]':''}">${d.m}/${d.day}</div></div>
+    return `<div class="flex items-center gap-2.5 sm:gap-3 rounded-2xl px-2.5 sm:px-3 py-1.5 ${d.isToday?'bg-[#D5E5F6] ring-2 ring-[#1F5FA8]':(hol?'bg-[#FFF5F5]':'')} ${d.isPast?'past':''}">
+      <div class="w-14 sm:w-16 shrink-0 text-center leading-tight"><div class="text-lg sm:text-xl font-bold ${wdc(d)}">${d.w}</div><div class="tnum text-sm sm:text-base font-semibold ${hol?'text-[#C0392B]':''}">${d.m}/${d.day}</div></div>
       <div class="flex-1 min-w-0">
-        <div class="card ${sh?tone(sh.s):'tm-off'} flex items-center justify-center h-[60px] ${sh?'text-2xl':'text-xl'} font-bold tnum">${sh ? `${fmtT(sh.s)} 〜 ${fmtT(sh.e)}` : '休み'}</div>
-        ${hol ? `<div class="mt-1 text-center text-xs font-bold text-[#C0392B]">${esc(hol)}</div>` : ''}
+        <div class="card ${sh?tone(sh.s):'tm-off'} flex items-center justify-center h-[54px] ${sh?'text-xl sm:text-2xl':'text-lg sm:text-xl'} font-bold tnum">${sh ? `${fmtT(sh.s)} 〜 ${fmtT(sh.e)}` : '休み'}</div>
+        ${hol ? `<div class="mt-0.5 text-center text-xs font-bold text-[#C0392B]">${esc(hol)}</div>` : ''}
       </div>
-      <div class="w-[76px] shrink-0 text-right tnum text-lg font-bold">${sh ? fmtH(sh.e - sh.s) : ''}</div>
+      <div class="w-[68px] sm:w-[76px] shrink-0 text-right tnum text-base sm:text-lg font-bold">${sh ? fmtH(sh.e - sh.s) : ''}</div>
     </div>`;
   }).join('') + `</div></div>`;
   return h;
