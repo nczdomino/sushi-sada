@@ -7,39 +7,70 @@ service cloud.firestore {
     // Assumed Data Model & Security Model Caveats
     // ===============================================================
     //
-    // IMPORTANT SECURITY CAVEAT (Unauthenticated Internal Shop / Test Mode):
-    //   Per explicit project requirements, Firebase Authentication is NOT
-    //   enabled in public/index.html. Staff read the shift schedule directly
-    //   without signing in, and admin edits are gated solely behind a
-    //   client-side 4-digit PIN ('1234'). Because Firestore Security Rules
-    //   execute server-side and cannot verify a client-side UI PIN, any
-    //   unauthenticated caller with the Firebase project configuration can
-    //   read, create, update, or delete documents in `staff` and `shifts`
-    //   directly (subject to the strict schema validation below).
-    //   Before broad or untrusted deployment, enable Firebase Authentication
-    //   (plus custom claims/allowlist for admin writes) and Firebase App Check.
+    // Security Architecture:
+    //   - Public Schedule Read: Staff schedules (`staff` and `shifts`) and
+    //     bootstrap status (`meta/app`) are publicly readable so employees can
+    //     view the shift table without logging in (no PII is stored).
+    //   - Server-Enforced Admin Sessions: Admin clients sign in via Firebase
+    //     Anonymous Auth (`signInAnonymously`) to obtain an unforgeable
+    //     `request.auth.uid`, then verify the SHA-256 hash of the admin PIN
+    //     against `meta/security` (which has `allow read: if false;`) by
+    //     writing `sessions/{request.auth.uid}`. Every admin write to `staff`,
+    //     `shifts`, `meta/security`, and `meta/app` (post-setup) requires
+    //     `hasValidAdminSession()`, which verifies matching `pinHash` and
+    //     `pinVersion`/`version` and enforces a 12-hour TTL from `grantedAt`.
+    //
+    // REMAINING SECURITY CAVEATS (Prototype Limitations):
+    //   1. No Server-Side Rate Limiting on Anonymous Auth: Client-side PIN
+    //      lockout (`localStorage`) helps on a single browser, but an attacker
+    //      can bypass it by spinning up new anonymous Firebase Auth UIDs to
+    //      probe `sessions/{uid}` with different 4-to-8 digit PIN hashes.
+    //      (6-8+ digit PINs reduce brute-force feasibility, not eliminate it.)
+    //   2. First-Time PIN Setup Window: Before the owner sets the initial PIN
+    //      (`!exists(meta/security)`), any authenticated anonymous caller can
+    //      initialize `meta/security` and `meta/app`. Set the initial PIN
+    //      immediately after deploying!
+    //   3. Future Hardening: For stronger protection before broad/untrusted
+    //      exposure, enable Firebase App Check and/or upgrade admin login from
+    //      Anonymous Auth + shared PIN to Firebase Email/Password (or Google)
+    //      Auth with custom claims or an explicit admin UID allowlist.
     //
     // This security rules file assumes the following data structures:
     //
     // Collection: meta
-    // Document ID: 'app' ONLY (list, update, delete denied)
-    // Fields:
-    //   - seeded: bool (required, must be true) - one-time seed marker
-    //   - v: int (required, must be 1) - schema version
+    //   Document ID: 'app'
+    //     Fields:
+    //       - seeded: bool (required; false on initial create, transitions false -> true once)
+    //       - pinConfigured: bool (required; must be true)
+    //       - pinVersion: int (required; >= 1, increments by 1 in lockstep with meta/security)
+    //       - v: int (required; must be 1)
+    //   Document ID: 'security' (allow read, delete: if false)
+    //     Fields:
+    //       - pinHash: string (required; ^[0-9a-f]{64}$ lowercase SHA-256 hex)
+    //       - prevHash: string (required on update only; must match prior pinHash)
+    //       - version: int (required; 1 on create, increments by +1 on update)
+    //       - updatedAt: timestamp (required; must equal request.time)
+    //
+    // Collection: sessions
+    //   Document ID: {uid} (must equal request.auth.uid; allow read: if false)
+    //     Fields:
+    //       - pinHash: string (required; ^[0-9a-f]{64}$, must match post-write meta/security.pinHash)
+    //       - pinVersion: int (required; must match post-write meta/security.version)
+    //       - grantedAt: timestamp (required; must equal request.time; expires after 12h)
     //
     // Collection: staff
-    // Document ID: ^s[a-zA-Z0-9_-]{1,40}$ (e.g., 's1', 's' + base36 timestamp)
-    // Fields:
-    //   - name: string (required, trimmed, non-empty, 1..8 chars) - display name
-    //   - order: number (required, 0 <= order <= 9007199254740991) - sort order
+    //   Document ID: ^s[a-zA-Z0-9_-]{1,40}$ (e.g., 's1', 's' + base36 timestamp)
+    //     Fields:
+    //       - name: string (required, trimmed, 1..8 chars) - display name
+    //       - order: number (required, 0 <= order <= 9007199254740991) - sort order
     //
     // Collection: shifts
-    // Document ID: {date}_{staffId} (must equal date + '_' + staffId)
-    // Fields:
-    //   - date: string (required, immutable, YYYY-MM-DD) - shift date key
-    //   - staffId: string (required, immutable, ^s[a-zA-Z0-9_-]{1,40}$) - staff ref
-    //   - s: int (required, 0..1410, multiple of 30) - start minutes from 00:00
-    //   - e: int (required, s+30..1440, multiple of 30) - end minutes from 00:00
+    //   Document ID: {date}_{staffId} (must equal date + '_' + staffId)
+    //     Fields:
+    //       - date: string (required, immutable, YYYY-MM-DD) - shift date key
+    //       - staffId: string (required, immutable, ^s[a-zA-Z0-9_-]{1,40}$) - staff ref
+    //       - s: int (required, 0..1410, multiple of 30) - start minutes from 00:00
+    //       - e: int (required, s+30..1440, multiple of 30) - end minutes from 00:00
     //
     // ===============================================================
 
@@ -47,10 +78,14 @@ service cloud.firestore {
     // Helper Functions
     // ===============================================================
 
-    // Auth helper retained for future hardening (intentionally NOT enforced
-    // because unauthenticated shop/test access was explicitly requested).
+    // Check if the caller is authenticated (including Anonymous Auth)
     function isAuthenticated() {
       return request.auth != null;
+    }
+
+    // Check if the authenticated caller owns the resource by UID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
     }
 
     // Validate required fields exist on the incoming document
@@ -63,9 +98,20 @@ service cloud.firestore {
       return request.resource.data.keys().hasOnly(fields);
     }
 
+    // Validate exact schema keys (no missing required fields, no extra fields)
+    function hasExactFields(fields) {
+      return hasRequiredFields(fields) && hasOnlyAllowedFields(fields);
+    }
+
     // Validate specified immutable fields have not changed on update
     function areImmutableFieldsUnchanged(fields) {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate lowercase 64-char hex SHA-256 digest
+    function isValidSha256(hashStr) {
+      return hashStr is string &&
+             hashStr.matches('^[0-9a-f]{64}$');
     }
 
     // Validate staff document ID format (prevents path injection / unbounded IDs)
@@ -88,22 +134,137 @@ service cloud.firestore {
              val % 30 == 0;
     }
 
+    // Verify the caller holds a valid, unexpired admin session matching meta/security
+    function hasValidAdminSession() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/meta/security) &&
+             exists(/databases/$(database)/documents/sessions/$(request.auth.uid)) &&
+             matchesCurrentSecuritySession();
+    }
+
+    function matchesCurrentSecuritySession() {
+      let sec = get(/databases/$(database)/documents/meta/security).data;
+      let sess = get(/databases/$(database)/documents/sessions/$(request.auth.uid)).data;
+      return 'pinHash' in sec &&
+             'version' in sec &&
+             'pinHash' in sess &&
+             'pinVersion' in sess &&
+             'grantedAt' in sess &&
+             sess.pinHash is string &&
+             sess.pinVersion is int &&
+             sess.grantedAt is timestamp &&
+             sec.pinHash is string &&
+             sec.version is int &&
+             sess.pinHash == sec.pinHash &&
+             sess.pinVersion == sec.version &&
+             request.time < sess.grantedAt + duration.value(12, 'h');
+    }
+
     // ===============================================================
     // Domain Validators (Called on both create and update where allowed)
     // ===============================================================
 
-    function isValidMetaApp(data) {
-      return hasRequiredFields(['seeded', 'v']) &&
-             hasOnlyAllowedFields(['seeded', 'v']) &&
+    function isValidMetaAppSchema(data) {
+      return hasExactFields(['seeded', 'pinConfigured', 'pinVersion', 'v']) &&
              data.seeded is bool &&
-             data.seeded == true &&
+             data.pinConfigured is bool &&
+             data.pinConfigured == true &&
+             data.pinVersion is int &&
+             data.pinVersion >= 1 &&
              data.v is int &&
              data.v == 1;
     }
 
+    function isValidMetaAppCreate(data) {
+      return isAuthenticated() &&
+             !exists(/databases/$(database)/documents/meta/security) &&
+             existsAfter(/databases/$(database)/documents/meta/security) &&
+             isValidMetaAppSchema(data) &&
+             data.seeded == false &&
+             data.pinVersion == 1;
+    }
+
+    function isValidMetaAppUpdate(data) {
+      return isValidMetaAppSchema(data) &&
+             (
+               // Case 1: First-time PIN setup over legacy meta/app lacking pinConfigured
+               (
+                 isAuthenticated() &&
+                 resource.data.get('pinConfigured', false) == false &&
+                 !exists(/databases/$(database)/documents/meta/security) &&
+                 existsAfter(/databases/$(database)/documents/meta/security) &&
+                 data.seeded == resource.data.seeded &&
+                 data.pinVersion == 1
+               ) ||
+               // Case 2: ensureSeeded() one-time seed after PIN setup
+               (
+                 hasValidAdminSession() &&
+                 resource.data.get('pinConfigured', false) == true &&
+                 resource.data.seeded == false &&
+                 data.seeded == true &&
+                 data.pinVersion == resource.data.pinVersion
+               ) ||
+               // Case 3: changePin() bumping pinVersion in lockstep with meta/security
+               (
+                 hasValidAdminSession() &&
+                 resource.data.get('pinConfigured', false) == true &&
+                 resource.data.pinVersion is int &&
+                 data.seeded == resource.data.seeded &&
+                 data.pinVersion == resource.data.pinVersion + 1 &&
+                 existsAfter(/databases/$(database)/documents/meta/security) &&
+                 getAfter(/databases/$(database)/documents/meta/security).data.version == data.pinVersion
+               )
+             );
+    }
+
+    function isValidMetaSecurityCreate(data) {
+      return isAuthenticated() &&
+             !exists(/databases/$(database)/documents/meta/security) &&
+             hasExactFields(['pinHash', 'version', 'updatedAt']) &&
+             isValidSha256(data.pinHash) &&
+             data.version is int &&
+             data.version == 1 &&
+             data.updatedAt is timestamp &&
+             data.updatedAt == request.time;
+    }
+
+    function isValidMetaSecurityUpdate(data) {
+      return hasValidAdminSession() &&
+             hasExactFields(['pinHash', 'prevHash', 'version', 'updatedAt']) &&
+             isValidSha256(data.pinHash) &&
+             isValidSha256(data.prevHash) &&
+             resource.data.pinHash is string &&
+             resource.data.version is int &&
+             data.prevHash == resource.data.pinHash &&
+             data.pinHash != resource.data.pinHash &&
+             data.version == resource.data.version + 1 &&
+             data.updatedAt is timestamp &&
+             data.updatedAt == request.time;
+    }
+
+    function isValidSession(data) {
+      return existsAfter(/databases/$(database)/documents/meta/security) &&
+             hasExactFields(['pinHash', 'pinVersion', 'grantedAt']) &&
+             isValidSha256(data.pinHash) &&
+             data.pinVersion is int &&
+             data.pinVersion >= 1 &&
+             data.grantedAt is timestamp &&
+             data.grantedAt == request.time &&
+             isMatchingAfterSecurity(data);
+    }
+
+    function isMatchingAfterSecurity(data) {
+      let sec = getAfter(/databases/$(database)/documents/meta/security).data;
+      return 'pinHash' in sec &&
+             'version' in sec &&
+             sec.pinHash is string &&
+             sec.version is int &&
+             data.pinHash == sec.pinHash &&
+             data.pinVersion == sec.version;
+    }
+
     function isValidStaff(data) {
-      return hasRequiredFields(['name', 'order']) &&
-             hasOnlyAllowedFields(['name', 'order']) &&
+      return hasExactFields(['name', 'order']) &&
              data.name is string &&
              data.name.size() >= 1 &&
              data.name.size() <= 8 &&
@@ -114,8 +275,7 @@ service cloud.firestore {
     }
 
     function isValidShift(data, shiftId) {
-      return hasRequiredFields(['date', 'staffId', 's', 'e']) &&
-             hasOnlyAllowedFields(['date', 'staffId', 's', 'e']) &&
+      return hasExactFields(['date', 'staffId', 's', 'e']) &&
              isValidDateKey(data.date) &&
              isValidStaffId(data.staffId) &&
              shiftId == data.date + '_' + data.staffId &&
@@ -132,28 +292,42 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // App bootstrap metadata: single-doc get and one-time create on meta/app
+    // App bootstrap metadata (`meta/app`) and server-verified PIN hash (`meta/security`)
     match /meta/{docId} {
       allow get: if docId == 'app';
       allow list: if false;
-      allow create: if docId == 'app' && isValidMetaApp(request.resource.data);
-      allow update, delete: if false;
+      allow create: if (docId == 'app' && isValidMetaAppCreate(request.resource.data)) ||
+                       (docId == 'security' && isValidMetaSecurityCreate(request.resource.data));
+      allow update: if (docId == 'app' && isValidMetaAppUpdate(request.resource.data)) ||
+                       (docId == 'security' && isValidMetaSecurityUpdate(request.resource.data));
+      allow delete: if false;
     }
 
-    // Staff directory: ordered read, schema-validated create/update, delete
+    // Per-UID admin session grants: write-only by UID owner when PIN hash & version match meta/security
+    match /sessions/{uid} {
+      allow read: if false;
+      allow create, update: if isOwner(uid) && isValidSession(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    // Staff directory: public read for schedule display, admin-session-gated writes
     match /staff/{staffId} {
       allow read: if true;
-      allow create, update: if isValidStaffId(staffId) && isValidStaff(request.resource.data);
-      allow delete: if isValidStaffId(staffId);
+      allow create, update: if hasValidAdminSession() &&
+                               isValidStaffId(staffId) &&
+                               isValidStaff(request.resource.data);
+      allow delete: if hasValidAdminSession() && isValidStaffId(staffId);
     }
 
-    // Shift assignments: queried by date or staffId, schema-validated writes, delete
+    // Shift assignments: public read for schedule display, admin-session-gated writes
     match /shifts/{shiftId} {
       allow read: if true;
-      allow create: if isValidShift(request.resource.data, shiftId);
-      allow update: if isValidShift(request.resource.data, shiftId) &&
+      allow create: if hasValidAdminSession() &&
+                       isValidShift(request.resource.data, shiftId);
+      allow update: if hasValidAdminSession() &&
+                       isValidShift(request.resource.data, shiftId) &&
                        areImmutableFieldsUnchanged(['date', 'staffId']);
-      allow delete: if true;
+      allow delete: if hasValidAdminSession();
     }
   }
 }

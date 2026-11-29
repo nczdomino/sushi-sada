@@ -77,6 +77,7 @@
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {
   getFirestore,
   collection,
@@ -89,7 +90,8 @@ import {
   deleteDoc,
   getDocs,
   writeBatch,
-  runTransaction
+  runTransaction,
+  serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -103,10 +105,12 @@ const firebaseConfig = {
 };
 
 const fbApp = initializeApp(firebaseConfig);
+const auth = getAuth(fbApp);
 const db = getFirestore(fbApp);
 
 const WD = ['月','火','水','木','金','土','日'];
-const PIN = '1234';
+const PIN_DOMAIN = 'sushi-sada-pin:v1:';
+const LOCK_KEY = 'shiftApp.pinLock.v1';
 
 /* ---------- helpers ---------- */
 const pad = n => String(n).padStart(2,'0');
@@ -120,11 +124,64 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const tone = s => s < 720 ? 'tm-y' : (s < 960 ? 'tm-b' : 'tm-p');
 const wdc = d => d.i === 5 ? 'text-[#2F6DB5]' : d.i === 6 ? 'text-[#C0392B]' : '';
 
+function sha256Fallback(ascii){
+  const K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const bytes = new TextEncoder().encode(ascii);
+  const l = bytes.length * 8;
+  const words = new Array((((bytes.length + 8) >> 6) + 1) * 16).fill(0);
+  for (let i = 0; i < bytes.length; i++) words[i >> 2] |= bytes[i] << (24 - (i % 4) * 8);
+  words[bytes.length >> 2] |= 0x80 << (24 - (bytes.length % 4) * 8);
+  words[(((bytes.length + 8) >> 6) << 4) + 15] = l;
+  const rr = (v, n) => (v >>> n) | (v << (32 - n));
+  for (let i = 0; i < words.length; i += 16){
+    const w = words.slice(i, i + 16);
+    for (let j = 16; j < 64; j++){
+      const s0 = rr(w[j-15],7) ^ rr(w[j-15],18) ^ (w[j-15] >>> 3);
+      const s1 = rr(w[j-2],17) ^ rr(w[j-2],19) ^ (w[j-2] >>> 10);
+      w[j] = (w[j-16] + s0 + w[j-7] + s1) | 0;
+    }
+    let [a,b,c,d,e,f,g,h] = H;
+    for (let j = 0; j < 64; j++){
+      const S1 = rr(e,6) ^ rr(e,11) ^ rr(e,25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[j] + (w[j] | 0)) | 0;
+      const S0 = rr(a,2) ^ rr(a,13) ^ rr(a,22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0;
+      d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0]=(H[0]+a)|0; H[1]=(H[1]+b)|0; H[2]=(H[2]+c)|0; H[3]=(H[3]+d)|0;
+    H[4]=(H[4]+e)|0; H[5]=(H[5]+f)|0; H[6]=(H[6]+g)|0; H[7]=(H[7]+h)|0;
+  }
+  return H.map(x => (x >>> 0).toString(16).padStart(8,'0')).join('');
+}
+
+async function hashPin(pin){
+  const input = PIN_DOMAIN + pin;
+  if (globalThis.crypto && globalThis.crypto.subtle){
+    const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+  }
+  return sha256Fallback(input);
+}
+
 const svg = (p, c='w-6 h-6', sw=1.5) =>
   `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const I = {
   cal: svg('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>','w-7 h-7'),
   lock: svg('<rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>','w-6 h-6 hidden sm:block'),
+  key: svg('<circle cx="8.5" cy="14" r="3.5"/><path d="M11.2 11.5L19.5 4.5M16.5 7l2.5 2.5"/>','w-6 h-6 hidden sm:block'),
   users: svg('<circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M17 14c2.6 0 4.5 1.8 4.5 4.5"/>','w-6 h-6 hidden sm:block'),
   x: svg('<path d="M6 6l12 12M18 6L6 18"/>','w-7 h-7'),
   minus: svg('<path d="M5 12h14"/>','w-10 h-10',2),
@@ -132,16 +189,48 @@ const I = {
   back: svg('<path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/>','w-8 h-8')
 };
 
+/* ---------- PIN lockout ---------- */
+function readLock(){
+  try{
+    const r = JSON.parse(localStorage.getItem(LOCK_KEY));
+    if (r && typeof r.fails === 'number' && typeof r.lockUntil === 'number') return r;
+  }catch(e){}
+  return { fails: 0, lockUntil: 0 };
+}
+function writeLock(obj){
+  try{ localStorage.setItem(LOCK_KEY, JSON.stringify(obj)); }catch(e){}
+}
+function lockRemainingSec(){
+  const l = readLock();
+  return Math.max(0, Math.ceil((l.lockUntil - Date.now()) / 1000));
+}
+function recordPinFail(){
+  const l = readLock();
+  const fails = l.fails + 1;
+  let waitSec = 0;
+  if (fails >= 10) waitSec = 120;
+  else if (fails >= 8) waitSec = 60;
+  else if (fails >= 5) waitSec = 30;
+  writeLock({ fails, lockUntil: waitSec ? Date.now() + waitSec * 1000 : 0 });
+  return waitSec;
+}
+function resetPinLock(){
+  writeLock({ fails: 0, lockUntil: 0 });
+}
+
 /* ---------- state & data ---------- */
 const data = { v: 1, staff: [], shifts: {} };
+const appMeta = { exists: false, seeded: false, pinConfigured: false, pinVersion: 0 };
 const ui = {
   mode: 'view',            // view | pin | admin
   offset: 0, filter: 'all', selDate: null,
-  pin: '', pinErr: false,
+  pin: '', pinErr: '', pinBusy: false,
+  setupPin1: '', setupPin2: '', setupShow: false,
+  pinModal: false, curPin: '', newPin: '', confPin: '', pinShow: false, pinModalErr: '',
   edit: null, editErr: '',
   staffModal: false, staffErr: '', staffDraft: '',
   confirm: null, confirmErr: '',
-  loading: true, saving: false, err: ''
+  loading: true, saving: false, err: '', notice: ''
 };
 const app = document.getElementById('app');
 const modal = document.getElementById('modal');
@@ -149,52 +238,86 @@ let lastDay = ymd(new Date());
 
 let staffReady = false;
 let shiftsReady = false;
-let seedAttempted = false;
-let seedChecking = false;
+let metaReady = false;
+let activePinVersion = 0;
+let metaUnsub = null;
 let staffUnsub = null;
 let shiftUnsub = null;
 let currentRangeStart = null;
+let lockTimer = null;
 
 function maybeReady(){
-  ui.loading = !(staffReady && shiftsReady && !seedChecking);
+  ui.loading = !(staffReady && shiftsReady && metaReady);
   render();
 }
 
+async function ensureAuth(){
+  if (auth.currentUser) return auth.currentUser;
+  const cred = await signInAnonymously(auth);
+  return cred.user;
+}
+
 async function ensureSeeded(){
-  if (seedChecking) return;
-  seedChecking = true;
-  try{
-    const metaRef = doc(db, 'meta', 'app');
-    await runTransaction(db, async (tx) => {
-      const metaSnap = await tx.get(metaRef);
-      if (metaSnap.exists()) return;
-      const P = [
-        ['田中',[0,1,2,3,4],540,1020],
-        ['佐藤',[1,3,5],600,900],
-        ['鈴木',[2,3,4,5,6],1020,1320],
-        ['高橋',[0,2,4,6],750,1080],
-        ['山田',[0,1,3,4,5],480,720]
-      ];
-      const base = mondayOf(new Date());
-      tx.set(metaRef, { seeded: true, v: 1 });
-      P.forEach(([name, days, s, e], i) => {
-        const id = 's' + (i + 1);
-        tx.set(doc(db, 'staff', id), { name, order: i + 1 });
-        for (let w = -1; w <= 1; w++){
-          days.forEach(j => {
-            const date = ymd(addDays(base, w * 7 + j));
-            tx.set(doc(db, 'shifts', `${date}_${id}`), { date, staffId: id, s, e });
-          });
-        }
-      });
+  if (appMeta.seeded) return;
+  const metaRef = doc(db, 'meta', 'app');
+  await runTransaction(db, async (tx) => {
+    const metaSnap = await tx.get(metaRef);
+    if (metaSnap.exists() && metaSnap.data().seeded === true) return;
+    const P = [
+      ['田中',[0,1,2,3,4],540,1020],
+      ['佐藤',[1,3,5],600,900],
+      ['鈴木',[2,3,4,5,6],1020,1320],
+      ['高橋',[0,2,4,6],750,1080],
+      ['山田',[0,1,3,4,5],480,720]
+    ];
+    const base = mondayOf(new Date());
+    if (metaSnap.exists()){
+      tx.update(metaRef, { seeded: true });
+    } else {
+      tx.set(metaRef, { seeded: true, pinConfigured: true, pinVersion: activePinVersion || 1, v: 1 });
+    }
+    P.forEach(([name, days, s, e], i) => {
+      const id = 's' + (i + 1);
+      tx.set(doc(db, 'staff', id), { name, order: i + 1 });
+      for (let w = -1; w <= 1; w++){
+        days.forEach(j => {
+          const date = ymd(addDays(base, w * 7 + j));
+          tx.set(doc(db, 'shifts', `${date}_${id}`), { date, staffId: id, s, e });
+        });
+      }
     });
-  }catch(err){
-    console.error('Seed error:', err);
-    ui.err = 'データベースへの接続・初期作成に失敗しました。Firestoreの設定を確認してください。';
-  }finally{
-    seedChecking = false;
+  });
+}
+
+function subscribeMeta(){
+  if (metaUnsub) metaUnsub();
+  metaUnsub = onSnapshot(doc(db, 'meta', 'app'), (snap) => {
+    if (snap.exists()){
+      const v = snap.data();
+      appMeta.exists = true;
+      appMeta.seeded = v.seeded === true;
+      appMeta.pinConfigured = v.pinConfigured === true;
+      appMeta.pinVersion = Number(v.pinVersion) || 0;
+    } else {
+      appMeta.exists = false;
+      appMeta.seeded = false;
+      appMeta.pinConfigured = false;
+      appMeta.pinVersion = 0;
+    }
+    if (ui.mode === 'admin' && appMeta.pinConfigured && activePinVersion && appMeta.pinVersion !== activePinVersion){
+      ui.mode = 'view';
+      ui.edit = null; ui.staffModal = false; ui.confirm = null; ui.pinModal = false;
+      activePinVersion = 0;
+      ui.notice = '暗証番号が変更されたため閲覧モードに戻りました。';
+    }
+    metaReady = true;
     maybeReady();
-  }
+  }, (err) => {
+    console.error('Meta snapshot error:', err);
+    metaReady = true;
+    ui.err = '設定情報の読み込みに失敗しました。Firestoreの設定・ルールを確認してください。';
+    maybeReady();
+  });
 }
 
 function subscribeStaff(){
@@ -207,12 +330,7 @@ function subscribeStaff(){
     });
     staffReady = true;
     ui.err = '';
-    if (snap.empty && !seedAttempted){
-      seedAttempted = true;
-      ensureSeeded();
-    } else {
-      maybeReady();
-    }
+    maybeReady();
   }, (err) => {
     console.error('Staff snapshot error:', err);
     staffReady = true;
@@ -248,6 +366,7 @@ function subscribeShifts(force = false){
 }
 
 function startSync(){
+  subscribeMeta();
   subscribeStaff();
   subscribeShifts(true);
 }
@@ -276,6 +395,13 @@ function usual(id, date){
 
 /* ---------- render ---------- */
 function render(){
+  const activeId = document.activeElement && document.activeElement.id;
+  if (ui.mode === 'pin' && !appMeta.pinConfigured){
+    const s1 = document.getElementById('setupPin1');
+    const s2 = document.getElementById('setupPin2');
+    if (s1) ui.setupPin1 = s1.value;
+    if (s2) ui.setupPin2 = s2.value;
+  }
   const now = new Date(), todayStr = ymd(now);
   const base = addDays(mondayOf(now), ui.offset*7);
   const days = WD.map((w,i) => {
@@ -289,6 +415,13 @@ function render(){
   const tc = document.querySelector('meta[name="theme-color"]');
   if (tc) tc.setAttribute('content', C.admin ? '#2E5E3E' : '#F4F3EE');
   app.innerHTML = headerHTML() + (ui.mode === 'pin' ? pinHTML() : mainHTML(C));
+  if (activeId === 'setupPin1' || activeId === 'setupPin2'){
+    const el = document.getElementById(activeId);
+    if (el && !el.disabled){
+      el.focus();
+      try{ const len = el.value.length; el.setSelectionRange(len, len); }catch(e){}
+    }
+  }
   renderModal();
 }
 
@@ -297,19 +430,26 @@ function headerHTML(){
   return `
   <header class="app-head sticky top-0 z-30" style="padding-top:env(safe-area-inset-top)">
     <div class="mx-auto max-w-5xl flex items-center justify-between gap-2 px-3 sm:px-4 py-2">
-      <h1 class="flex items-center gap-2 text-xl sm:text-2xl font-bold tracking-wide">${I.cal}シフト表</h1>
-      <div class="flex items-center gap-2">
-        ${adm ? `<button class="btn btn-white px-3 sm:px-5 text-base sm:text-lg" data-act="staffmgr">${I.users}<span>スタッフ</span></button>` : ''}
-        <button class="btn ${back ? 'btn-dark' : 'btn-white'} px-3 sm:px-5 text-base sm:text-lg" data-act="admin">${back ? '閲覧へ戻る' : `${I.lock}<span>管理者</span>`}</button>
+      <h1 class="flex items-center gap-1.5 sm:gap-2 text-lg sm:text-2xl font-bold tracking-wide shrink-0">${I.cal}シフト表</h1>
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        ${adm ? `<button class="btn btn-white px-2.5 sm:px-4 text-sm sm:text-lg" data-act="staffmgr">${I.users}<span>スタッフ</span></button>` : ''}
+        ${adm ? `<button class="btn btn-white px-2.5 sm:px-4 text-sm sm:text-lg" data-act="pinmgr">${I.key}<span class="hidden sm:inline">暗証番号</span><span class="sm:hidden">PIN</span></button>` : ''}
+        <button class="btn ${back ? 'btn-dark' : 'btn-white'} px-3 sm:px-5 text-sm sm:text-lg" data-act="admin">${back ? '<span class="hidden sm:inline">閲覧へ戻る</span><span class="sm:hidden">戻る</span>' : `${I.lock}<span>管理者</span>`}</button>
       </div>
     </div>
-    ${adm ? `<div class="mode-band text-center text-base font-bold py-1.5">✎ 管理者モード（編集中）：マスをタップして変更</div>` : ''}
+    ${adm ? `<div class="mode-band text-center text-sm sm:text-base font-bold py-1.5">✎ 管理者モード（編集中）：マスをタップして変更</div>` : ''}
   </header>`;
 }
 
 function mainHTML(C){
   const adm = C.admin;
   let h = `<main class="mx-auto w-full max-w-5xl px-3 sm:px-4 pt-4" style="padding-bottom:calc(6rem + env(safe-area-inset-bottom))">`;
+  if (ui.notice){
+    h += `<div class="mb-4 rounded-2xl border-2 border-[#2E6B43] bg-[#E6EEDF] p-4 text-[#1E4129] font-bold flex items-center justify-between gap-3">
+      <span>${esc(ui.notice)}</span>
+      <button class="btn btn-white px-3 text-base" style="min-height:44px" data-act="clearnotice">OK</button>
+    </div>`;
+  }
   if (ui.err){
     h += `<div class="mb-4 rounded-2xl border-2 border-[#B3402F] bg-[#FDECE9] p-4 text-[#7A2518] font-bold flex flex-wrap items-center justify-between gap-3">
       <span>${esc(ui.err)}</span>
@@ -482,36 +622,195 @@ function staffView(id, C){
   return h;
 }
 
-/* --- PIN --- */
+/* --- PIN / Initial Setup --- */
 function pinHTML(){
-  const dots = [0,1,2,3].map(i => `<span class="w-5 h-5 rounded-full border-2 border-[#2B2A26] ${i < ui.pin.length ? 'bg-[#2B2A26]' : 'bg-white'}"></span>`).join('');
-  const key = n => `<button class="btn btn-white h-[68px] text-3xl tnum" data-act="pinkey" data-k="${n}">${n}</button>`;
+  if (!metaReady || ui.loading){
+    return `<main class="mx-auto max-w-sm px-4 pt-8 pb-10"><div class="card tm-off p-6 text-center text-xl font-bold">読み込み中...</div></main>`;
+  }
+  if (!appMeta.pinConfigured){
+    const t = ui.setupShow ? 'text' : 'password';
+    return `<main class="mx-auto max-w-sm px-4 pt-6 pb-10">
+      <h2 class="text-center text-2xl font-bold">初回設定：暗証番号</h2>
+      <p class="text-center mt-1 text-base text-[#5E5B4E]">管理者用の暗証番号（4〜8けたの数字）を決めてください。<br>6けた以上がおすすめです。</p>
+      <div class="mt-5 space-y-3">
+        <div>
+          <label class="block text-base font-bold mb-1" for="setupPin1">新しい暗証番号（4〜8けた）</label>
+          <input id="setupPin1" type="${t}" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="例: 482910" value="${esc(ui.setupPin1)}"
+            class="w-full h-[60px] rounded-xl border-2 border-[#2B2A26] bg-white px-4 text-2xl tnum outline-none focus:border-[#1F5FA8]" ${ui.pinBusy?'disabled':''}>
+        </div>
+        <div>
+          <label class="block text-base font-bold mb-1" for="setupPin2">確認のためもう一度</label>
+          <input id="setupPin2" type="${t}" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="もう一度入力" value="${esc(ui.setupPin2)}"
+            class="w-full h-[60px] rounded-xl border-2 border-[#2B2A26] bg-white px-4 text-2xl tnum outline-none focus:border-[#1F5FA8]" ${ui.pinBusy?'disabled':''}>
+        </div>
+        <label class="inline-flex items-center gap-2 text-base font-semibold cursor-pointer pt-1">
+          <input type="checkbox" class="w-5 h-5" data-act="setupshow" ${ui.setupShow?'checked':''}> 数字を表示する
+        </label>
+      </div>
+      <div class="min-h-[2rem] mt-2 text-center text-base font-bold text-[#B3402F]">${esc(ui.pinErr)}</div>
+      <button class="btn btn-blue w-full h-16 mt-2 text-xl" data-act="setuppin" ${ui.pinBusy?'disabled':''}>${ui.pinBusy ? '設定中...' : '設定して管理者へ'}</button>
+      <button class="btn btn-white w-full h-16 mt-3 text-xl" data-act="pincancel" ${ui.pinBusy?'disabled':''}>キャンセル</button>
+    </main>`;
+  }
+
+  const rem = lockRemainingSec();
+  if (rem > 0 && !lockTimer){
+    lockTimer = setTimeout(() => {
+      lockTimer = null;
+      if (ui.mode === 'pin') render();
+    }, 1000);
+  }
+  const slotCount = Math.max(4, ui.pin.length);
+  const dots = Array.from({length: slotCount}, (_, i) =>
+    `<span class="w-5 h-5 rounded-full border-2 border-[#2B2A26] ${i < ui.pin.length ? 'bg-[#2B2A26]' : 'bg-white'}"></span>`
+  ).join('');
+  const dis = ui.pinBusy || rem > 0;
+  const key = n => `<button class="btn btn-white h-[68px] text-3xl tnum" data-act="pinkey" data-k="${n}" ${dis?'disabled':''}>${n}</button>`;
+  const msg = rem > 0
+    ? `間違いが多いため あと${rem}秒 お待ちください`
+    : ui.pinErr;
+
   return `<main class="mx-auto max-w-sm px-4 pt-6 pb-10">
     <h2 class="text-center text-2xl font-bold">管理者ログイン</h2>
-    <p class="text-center mt-1 text-lg">暗証番号（4けた）を入力してください</p>
-    <div class="mt-4 flex justify-center gap-4 ${ui.pinErr ? 'shake' : ''}">${dots}</div>
-    <div class="h-8 mt-2 text-center text-lg font-bold text-[#B3402F]">${ui.pinErr ? '暗証番号が違います' : ''}</div>
+    <p class="text-center mt-1 text-lg">暗証番号（4〜8けた）を入力してください</p>
+    <div class="mt-4 flex justify-center gap-3 ${ui.pinErr ? 'shake' : ''}">${dots}</div>
+    <div class="min-h-[2rem] mt-2 text-center text-base sm:text-lg font-bold text-[#B3402F]">${esc(msg)}</div>
     <div class="mt-1 grid grid-cols-3 gap-3">
       ${[1,2,3,4,5,6,7,8,9].map(key).join('')}
-      <div></div>${key(0)}
-      <button class="btn btn-white h-[68px] text-lg" data-act="pindel" aria-label="消す">${I.back}</button>
+      <button class="btn btn-white h-[68px] text-lg" data-act="pindel" aria-label="消す" ${dis || !ui.pin.length?'disabled':''}>${I.back}</button>
+      ${key(0)}
+      <button class="btn btn-blue h-[68px] text-xl" data-act="pinsubmit" ${dis || ui.pin.length < 4?'disabled':''}>${ui.pinBusy ? '確認中' : '決定'}</button>
     </div>
-    <button class="btn btn-white w-full h-16 mt-5 text-xl" data-act="pincancel">キャンセル</button>
+    <button class="btn btn-white w-full h-16 mt-5 text-xl" data-act="pincancel" ${ui.pinBusy?'disabled':''}>キャンセル</button>
   </main>`;
 }
+
 function pinPress(k){
-  if (ui.pin.length >= 4 || ui.pinErr) return;
-  ui.pin += k; render();
-  if (ui.pin.length === 4){
-    if (ui.pin === PIN){
-      setTimeout(() => { ui.mode = 'admin'; ui.pin = ''; ui.selDate = null; render(); }, 150);
+  if (ui.pinBusy || lockRemainingSec() > 0 || ui.pin.length >= 8) return;
+  ui.pin += k;
+  ui.pinErr = '';
+  render();
+}
+function pinDel(){
+  if (ui.pinBusy || lockRemainingSec() > 0) return;
+  ui.pin = ui.pin.slice(0,-1);
+  ui.pinErr = '';
+  render();
+}
+
+async function setupInitialPin(){
+  if (ui.pinBusy) return;
+  const p1El = document.getElementById('setupPin1');
+  const p2El = document.getElementById('setupPin2');
+  const p1 = ((p1El && p1El.value) || ui.setupPin1 || '').trim();
+  const p2 = ((p2El && p2El.value) || ui.setupPin2 || '').trim();
+  ui.setupPin1 = p1;
+  ui.setupPin2 = p2;
+
+  if (!/^[0-9]{4,8}$/.test(p1)){
+    ui.pinErr = '4〜8けたの数字を入力してください';
+    render(); return;
+  }
+  if (p1 !== p2){
+    ui.pinErr = '2つの暗証番号が一致しません';
+    render(); return;
+  }
+
+  ui.pinBusy = true; ui.pinErr = ''; render();
+  try{
+    const user = await ensureAuth();
+    const pinHash = await hashPin(p1);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'meta', 'security'), {
+      pinHash,
+      version: 1,
+      updatedAt: serverTimestamp()
+    });
+    batch.set(doc(db, 'meta', 'app'), {
+      seeded: appMeta.seeded,
+      pinConfigured: true,
+      pinVersion: 1,
+      v: 1
+    });
+    batch.set(doc(db, 'sessions', user.uid), {
+      pinHash,
+      pinVersion: 1,
+      grantedAt: serverTimestamp()
+    });
+    await batch.commit();
+    activePinVersion = 1;
+    resetPinLock();
+    if (!appMeta.seeded) await ensureSeeded();
+    ui.mode = 'admin';
+    ui.setupPin1 = ''; ui.setupPin2 = ''; ui.setupShow = false;
+    ui.selDate = null;
+    ui.notice = '暗証番号を設定しました。';
+  }catch(err){
+    console.error('Setup PIN error:', err);
+    if (err && err.code === 'permission-denied'){
+      ui.pinErr = 'すでに別の端末で設定済みです。画面を更新してください。';
     } else {
-      ui.pinErr = true; render();
-      setTimeout(() => { ui.pin = ''; ui.pinErr = false; if (ui.mode === 'pin') render(); }, 800);
+      ui.pinErr = '設定に失敗しました。通信やFirebase認証設定を確認してください。';
     }
+  }finally{
+    ui.pinBusy = false;
+    render();
   }
 }
-function pinDel(){ if (ui.pinErr) return; ui.pin = ui.pin.slice(0,-1); render(); }
+
+async function submitPin(){
+  if (ui.pinBusy || lockRemainingSec() > 0) return;
+  if (!/^[0-9]{4,8}$/.test(ui.pin)){
+    ui.pinErr = '4〜8けたで入力してください';
+    render(); return;
+  }
+  ui.pinBusy = true; ui.pinErr = ''; render();
+  try{
+    const user = await ensureAuth();
+    const pinHash = await hashPin(ui.pin);
+    const ver = appMeta.pinVersion;
+    await setDoc(doc(db, 'sessions', user.uid), {
+      pinHash,
+      pinVersion: ver,
+      grantedAt: serverTimestamp()
+    });
+    resetPinLock();
+    activePinVersion = ver;
+    if (!appMeta.seeded) await ensureSeeded();
+    ui.mode = 'admin';
+    ui.pin = '';
+    ui.selDate = null;
+  }catch(err){
+    console.error('PIN auth error:', err);
+    if (err && err.code === 'permission-denied'){
+      const waitSec = recordPinFail();
+      ui.pin = '';
+      ui.pinErr = waitSec ? `間違いが多いため あと${waitSec}秒 お待ちください` : '暗証番号が違います';
+    } else {
+      ui.pinErr = '通信エラーが発生しました。もう一度お試しください。';
+    }
+  }finally{
+    ui.pinBusy = false;
+    render();
+  }
+}
+
+async function logoutAdmin(){
+  ui.mode = 'view';
+  ui.pin = ''; ui.pinErr = '';
+  ui.edit = null; ui.editErr = '';
+  ui.staffModal = false; ui.staffErr = ''; ui.staffDraft = '';
+  ui.pinModal = false; ui.curPin = ''; ui.newPin = ''; ui.confPin = ''; ui.pinModalErr = '';
+  ui.confirm = null; ui.confirmErr = '';
+  ui.selDate = null;
+  activePinVersion = 0;
+  render();
+  try{
+    if (auth.currentUser){
+      await deleteDoc(doc(db, 'sessions', auth.currentUser.uid));
+    }
+  }catch(e){}
+}
 
 /* ---------- modals ---------- */
 function stepper(label, f, val, minDis, maxDis){
@@ -572,6 +871,43 @@ function staffModal(){
     </div></div>`;
 }
 
+function pinChangeModal(){
+  const t = ui.pinShow ? 'text' : 'password';
+  return `<div class="fixed inset-0 z-50 flex items-start md:items-center justify-center bg-black/45 px-3" data-act="backdrop" style="padding-top:max(0.75rem,env(safe-area-inset-top))">
+    <div class="w-full max-w-md bg-[#FBFAF6] rounded-3xl border-2 border-[#2B2A26] p-4" role="dialog" aria-modal="true">
+      <div class="flex items-center justify-between gap-3">
+        <div class="text-2xl font-bold">暗証番号の変更</div>
+        <button class="btn btn-white px-0" style="width:56px" data-act="close" ${ui.saving?'disabled':''} aria-label="閉じる">${I.x}</button>
+      </div>
+      <p class="mt-1 text-sm sm:text-base text-[#6B6858]">変更すると他の端末の管理者画面も自動的にログアウトされます。</p>
+      <div class="mt-3 space-y-3">
+        <div>
+          <label class="block text-base font-bold mb-1" for="curPin">現在の暗証番号</label>
+          <input id="curPin" type="${t}" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="現在の番号" value="${esc(ui.curPin)}"
+            class="w-full h-[56px] rounded-xl border-2 border-[#2B2A26] bg-white px-4 text-xl tnum outline-none focus:border-[#1F5FA8]" ${ui.saving?'disabled':''}>
+        </div>
+        <div>
+          <label class="block text-base font-bold mb-1" for="newPin">新しい暗証番号（4〜8けたの数字）</label>
+          <input id="newPin" type="${t}" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="4〜8けたの数字" value="${esc(ui.newPin)}"
+            class="w-full h-[56px] rounded-xl border-2 border-[#2B2A26] bg-white px-4 text-xl tnum outline-none focus:border-[#1F5FA8]" ${ui.saving?'disabled':''}>
+        </div>
+        <div>
+          <label class="block text-base font-bold mb-1" for="confPin">新しい暗証番号（確認）</label>
+          <input id="confPin" type="${t}" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="もう一度入力" value="${esc(ui.confPin)}"
+            class="w-full h-[56px] rounded-xl border-2 border-[#2B2A26] bg-white px-4 text-xl tnum outline-none focus:border-[#1F5FA8]" ${ui.saving?'disabled':''}>
+        </div>
+        <label class="inline-flex items-center gap-2 text-base font-semibold cursor-pointer">
+          <input type="checkbox" class="w-5 h-5" data-act="pinshow" ${ui.pinShow?'checked':''}> 数字を表示する
+        </label>
+      </div>
+      ${ui.pinModalErr ? `<div class="mt-2 text-base font-bold text-[#B3402F]">${esc(ui.pinModalErr)}</div>` : ''}
+      <div class="mt-4 grid grid-cols-2 gap-3">
+        <button class="btn btn-white h-14 text-lg" data-act="close" ${ui.saving?'disabled':''}>キャンセル</button>
+        <button class="btn btn-blue h-14 text-lg" data-act="changepin" ${ui.saving?'disabled':''}>${ui.saving ? '変更中...' : '変更する'}</button>
+      </div>
+    </div></div>`;
+}
+
 function confirmModal(){
   const st = data.staff.find(s => s.id === ui.confirm);
   if (!st){ ui.confirm = null; return ''; }
@@ -587,35 +923,62 @@ function confirmModal(){
     </div></div>`;
 }
 
+function syncInputState(){
+  const newName = document.getElementById('newName');
+  if (newName && ui.staffModal) ui.staffDraft = newName.value;
+  const curPin = document.getElementById('curPin');
+  const newPin = document.getElementById('newPin');
+  const confPin = document.getElementById('confPin');
+  if (curPin && ui.pinModal) ui.curPin = curPin.value;
+  if (newPin && ui.pinModal) ui.newPin = newPin.value;
+  if (confPin && ui.pinModal) ui.confPin = confPin.value;
+}
+
 function renderModal(){
-  const prevInp = document.getElementById('newName');
-  const wasFocused = prevInp && document.activeElement === prevInp;
-  if (prevInp && ui.staffModal) ui.staffDraft = prevInp.value;
+  const activeId = document.activeElement && document.activeElement.id;
+  syncInputState();
 
   let h = '';
   if (ui.edit) h += editModal();
   if (ui.staffModal) h += staffModal();
+  if (ui.pinModal) h += pinChangeModal();
   if (ui.confirm) h += confirmModal();
   modal.innerHTML = h;
   document.body.style.overflow = h ? 'hidden' : '';
 
-  if (wasFocused && ui.staffModal){
-    const nextInp = document.getElementById('newName');
-    if (nextInp && !nextInp.disabled){
-      nextInp.focus();
-      const len = nextInp.value.length;
-      nextInp.setSelectionRange(len, len);
+  if (activeId){
+    const el = document.getElementById(activeId);
+    if (el && !el.disabled && typeof el.focus === 'function'){
+      el.focus();
+      try{ const len = el.value.length; el.setSelectionRange(len, len); }catch(e){}
     }
   }
 }
+
 function closeTop(){
   if (ui.saving) return;
   if (ui.confirm){ ui.confirm = null; ui.confirmErr = ''; }
-  else { ui.edit = null; ui.editErr = ''; ui.staffModal = false; ui.staffErr = ''; ui.staffDraft = ''; }
+  else {
+    ui.edit = null; ui.editErr = '';
+    ui.staffModal = false; ui.staffErr = ''; ui.staffDraft = '';
+    ui.pinModal = false; ui.curPin = ''; ui.newPin = ''; ui.confPin = ''; ui.pinModalErr = '';
+  }
   renderModal();
 }
 
 /* ---------- actions ---------- */
+function handleWriteError(err, fallbackMsg){
+  console.error('Firestore write error:', err);
+  if (err && err.code === 'permission-denied'){
+    ui.mode = 'pin';
+    ui.pin = '';
+    ui.edit = null; ui.staffModal = false; ui.pinModal = false; ui.confirm = null;
+    ui.pinErr = '管理者セッションが切れました。暗証番号を再入力してください。';
+    return true;
+  }
+  return false;
+}
+
 async function saveShift(e){
   if (ui.saving) return;
   ui.saving = true; ui.editErr = ''; renderModal();
@@ -628,8 +991,7 @@ async function saveShift(e){
     });
     ui.edit = null;
   }catch(err){
-    console.error('Save shift error:', err);
-    ui.editErr = '保存に失敗しました（Firestore設定・権限を確認してください）';
+    if (!handleWriteError(err)) ui.editErr = '保存に失敗しました（通信または権限を確認してください）';
   }finally{
     ui.saving = false;
     render();
@@ -643,8 +1005,7 @@ async function clearShift(e){
     await deleteDoc(doc(db, 'shifts', `${e.date}_${e.id}`));
     ui.edit = null;
   }catch(err){
-    console.error('Delete shift error:', err);
-    ui.editErr = '更新に失敗しました（Firestore設定・権限を確認してください）';
+    if (!handleWriteError(err)) ui.editErr = '更新に失敗しました（通信または権限を確認してください）';
   }finally{
     ui.saving = false;
     render();
@@ -664,8 +1025,7 @@ async function addStaff(){
     await setDoc(doc(db, 'staff', id), { name, order: Math.max(Date.now(), maxOrder + 1) });
     ui.staffDraft = '';
   }catch(err){
-    console.error('Add staff error:', err);
-    ui.staffErr = '追加に失敗しました（Firestore設定・権限を確認してください）';
+    if (!handleWriteError(err)) ui.staffErr = '追加に失敗しました（通信または権限を確認してください）';
   }finally{
     ui.saving = false;
     render();
@@ -688,8 +1048,72 @@ async function removeStaff(id){
     if (ui.filter === id) ui.filter = 'all';
     ui.confirm = null;
   }catch(err){
-    console.error('Remove staff error:', err);
-    ui.confirmErr = '削除に失敗しました（Firestore設定・権限を確認してください）';
+    if (!handleWriteError(err)) ui.confirmErr = '削除に失敗しました（通信または権限を確認してください）';
+  }finally{
+    ui.saving = false;
+    render();
+  }
+}
+
+async function changePin(){
+  if (ui.saving) return;
+  syncInputState();
+  const cur = ui.curPin.trim();
+  const next = ui.newPin.trim();
+  const conf = ui.confPin.trim();
+
+  if (!/^[0-9]{4,8}$/.test(cur)){
+    ui.pinModalErr = '現在の暗証番号（4〜8けたの数字）を入力してください';
+    renderModal(); return;
+  }
+  if (!/^[0-9]{4,8}$/.test(next)){
+    ui.pinModalErr = '新しい暗証番号は4〜8けたの数字にしてください';
+    renderModal(); return;
+  }
+  if (next !== conf){
+    ui.pinModalErr = '確認用の暗証番号が一致しません';
+    renderModal(); return;
+  }
+  if (next === cur){
+    ui.pinModalErr = '現在と違う暗証番号を入力してください';
+    renderModal(); return;
+  }
+
+  ui.saving = true; ui.pinModalErr = ''; renderModal();
+  try{
+    const user = await ensureAuth();
+    const prevHash = await hashPin(cur);
+    const pinHash = await hashPin(next);
+    const nextVer = appMeta.pinVersion + 1;
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'meta', 'security'), {
+      pinHash,
+      prevHash,
+      version: nextVer,
+      updatedAt: serverTimestamp()
+    });
+    batch.update(doc(db, 'meta', 'app'), {
+      pinVersion: nextVer
+    });
+    batch.set(doc(db, 'sessions', user.uid), {
+      pinHash,
+      pinVersion: nextVer,
+      grantedAt: serverTimestamp()
+    });
+    await batch.commit();
+
+    activePinVersion = nextVer;
+    ui.pinModal = false;
+    ui.curPin = ''; ui.newPin = ''; ui.confPin = ''; ui.pinShow = false;
+    ui.notice = '暗証番号を変更しました。';
+  }catch(err){
+    console.error('Change PIN error:', err);
+    if (err && err.code === 'permission-denied'){
+      ui.pinModalErr = '現在の暗証番号が違います（または権限が切れています）';
+    } else {
+      ui.pinModalErr = '変更に失敗しました。通信を確認してください。';
+    }
   }finally{
     ui.saving = false;
     render();
@@ -703,18 +1127,35 @@ document.addEventListener('click', ev => {
   if (a === 'backdrop'){ if (ev.target === el) closeTop(); return; }
   switch (a){
     case 'admin':
-      if (ui.saving) break;
-      if (ui.mode === 'view'){ ui.mode = 'pin'; ui.pin = ''; ui.pinErr = false; }
-      else { ui.mode = 'view'; ui.pin = ''; ui.edit = null; ui.editErr = ''; ui.staffModal = false; ui.staffErr = ''; ui.staffDraft = ''; ui.confirm = null; ui.confirmErr = ''; }
-      ui.selDate = null; render(); break;
+      if (ui.saving || ui.pinBusy) break;
+      if (ui.mode === 'view'){
+        ui.mode = 'pin'; ui.pin = ''; ui.pinErr = '';
+        ui.setupPin1 = ''; ui.setupPin2 = ''; ui.notice = '';
+        ui.selDate = null; render();
+      } else {
+        logoutAdmin();
+      }
+      break;
     case 'staffmgr': ui.staffModal = true; ui.staffErr = ''; ui.staffDraft = ''; renderModal(); break;
+    case 'pinmgr': ui.pinModal = true; ui.curPin = ''; ui.newPin = ''; ui.confPin = ''; ui.pinShow = false; ui.pinModalErr = ''; renderModal(); break;
+    case 'pinshow': syncInputState(); ui.pinShow = Boolean(el.checked); renderModal(); break;
+    case 'setupshow':
+      ui.setupPin1 = (document.getElementById('setupPin1')?.value) || ui.setupPin1;
+      ui.setupPin2 = (document.getElementById('setupPin2')?.value) || ui.setupPin2;
+      ui.setupShow = Boolean(el.checked);
+      render();
+      break;
+    case 'setuppin': setupInitialPin(); break;
+    case 'changepin': changePin(); break;
+    case 'clearnotice': ui.notice = ''; render(); break;
     case 'week': ui.offset = +el.dataset.v; ui.selDate = null; render(); break;
     case 'thisweek': ui.offset = 0; ui.selDate = null; render(); break;
     case 'filter': ui.filter = el.dataset.id; render(); break;
     case 'day': ui.selDate = el.dataset.date; render(); break;
     case 'pinkey': pinPress(el.dataset.k); break;
     case 'pindel': pinDel(); break;
-    case 'pincancel': ui.mode = 'view'; ui.pin = ''; ui.pinErr = false; render(); break;
+    case 'pinsubmit': submitPin(); break;
+    case 'pincancel': ui.mode = 'view'; ui.pin = ''; ui.pinErr = ''; ui.setupPin1 = ''; ui.setupPin2 = ''; render(); break;
     case 'retry': ui.err = ''; ui.loading = true; render(); startSync(); break;
     case 'edit': {
       const id = el.dataset.id, date = el.dataset.date, sh = getShift(date, id);
@@ -746,14 +1187,19 @@ document.addEventListener('click', ev => {
 
 document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape'){
-    if (ui.confirm || ui.edit || ui.staffModal) closeTop();
-    else if (ui.mode === 'pin'){ ui.mode = 'view'; ui.pin = ''; render(); }
+    if (ui.confirm || ui.edit || ui.staffModal || ui.pinModal) closeTop();
+    else if (ui.mode === 'pin' && !ui.pinBusy){ ui.mode = 'view'; ui.pin = ''; ui.pinErr = ''; render(); }
     return;
   }
-  if (ev.key === 'Enter' && ev.target && ev.target.id === 'newName'){ ev.preventDefault(); addStaff(); return; }
-  if (ui.mode === 'pin'){
+  if (ev.key === 'Enter' && ev.target){
+    if (ev.target.id === 'newName'){ ev.preventDefault(); addStaff(); return; }
+    if (ev.target.id === 'setupPin2'){ ev.preventDefault(); setupInitialPin(); return; }
+    if (ev.target.id === 'confPin'){ ev.preventDefault(); changePin(); return; }
+  }
+  if (ui.mode === 'pin' && appMeta.pinConfigured && !ui.pinModal){
     if (/^[0-9]$/.test(ev.key)) pinPress(ev.key);
     else if (ev.key === 'Backspace') pinDel();
+    else if (ev.key === 'Enter' && ui.pin.length >= 4) submitPin();
   }
 });
 
