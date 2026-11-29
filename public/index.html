@@ -512,7 +512,8 @@ function render(){
       const d = new Date(year, m - 1, idx + 1), key = ymd(d), i = (d.getDay() + 6) % 7;
       return {i, w: WD[i], key, m, day: idx + 1, isToday: key === todayStr, isPast: ui.monthOffset === 0 && key < todayStr};
     });
-    if (!days.some(x => x.key === ui.selDate)) ui.selDate = ui.monthOffset === 0 ? todayStr : days[0].key;
+    // 月切替時はselDateをリセット（カード非表示）
+    if (!days.some(x => x.key === ui.selDate)) ui.selDate = null;
     C = {span: 'month', year, month: m, leading, trailing, days, todayStr, admin: ui.mode === 'admin'};
   } else {
     const base = addDays(mondayOf(now), ui.offset*7);
@@ -721,7 +722,7 @@ function phoneDayHTML(C){
       <span class="block w-1.5 h-1.5 rounded-full ${d.isToday ? (sel?'bg-white':'bg-[#1F5FA8]') : (hol ? (sel?'bg-white':'bg-[#C0392B]') : 'opacity-0')}"></span>
     </button>`;
   }).join('') + `</div>`;
-  const d = C.days.find(x => x.key === ui.selDate);
+  const d = ui.selDate ? C.days.find(x => x.key === ui.selDate) : C.days.find(x => x.isToday) || C.days[0];
   return h + dayDetailHTML(d, C);
 }
 
@@ -789,9 +790,11 @@ function monthBoardHTML(C){
     return phoneCell + deskCell;
   }).join('');
 
-  const d = C.days.find(x => x.key === ui.selDate);
+  // selDateがnullの場合はプレースホルダー表示
+  const d = ui.selDate ? C.days.find(x => x.key === ui.selDate) : null;
   const calBlock = `<div>${calWeekHeadHTML()}<div class="grid grid-cols-7 gap-1 md:gap-1.5">${lead}${cells}${trail}</div>${monthTotalsHTML(C)}</div>`;
-  const sideBlock = `<div class="mt-4 lg:mt-0 lg:sticky lg:top-[68px] lg:rounded-2xl lg:border-2 lg:border-[#D9D6CA] lg:bg-[#FBFAF6]/95 lg:p-3.5">${dayDetailHTML(d, C, true)}</div>`;
+  const sideInner = d ? dayDetailHTML(d, C, true) : `<div class="text-center py-8 text-[#8C887A] font-bold">日付をタップ</div>`;
+  const sideBlock = `<div class="mt-4 lg:mt-0 lg:sticky lg:top-[68px] lg:rounded-2xl lg:border-2 lg:border-[#D9D6CA] lg:bg-[#FBFAF6]/95 lg:p-3.5">${sideInner}</div>`;
   return `<div class="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-4 lg:items-start">${calBlock}${sideBlock}</div>`;
 }
 
@@ -818,9 +821,10 @@ function staffMonthView(id, C){
     </button>`;
   }).join('');
 
-  const selDay = C.days.find(x => x.key === ui.selDate);
-  const selSh = getShift(selDay.key, id);
-  const selCard = `<div id="dayDetail" class="mt-3 card ${selSh?tone(selSh.s):'tm-off'} p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
+  // 日付タップ時のみ詳細カードを表示（selDate=nullなら非表示）
+  const selDay = ui.selDate ? C.days.find(x => x.key === ui.selDate) : null;
+  const selSh = selDay ? getShift(selDay.key, id) : null;
+  const selCard = selDay ? `<div id="dayDetail" class="mt-3 card ${selSh?tone(selSh.s):'tm-off'} p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
     <div class="flex flex-wrap items-center gap-1.5 text-lg sm:text-xl font-bold tnum">
       <span class="${holidayOf(selDay.key)?'text-[#C0392B]':''}">${selDay.m}月${selDay.day}日（${selDay.w}）</span>
       ${selDay.isToday?'<span class="rounded-full bg-[#1F5FA8] text-white text-xs sm:text-sm px-2.5 py-0.5">今日</span>':''}
@@ -830,7 +834,7 @@ function staffMonthView(id, C){
       <div class="text-xl sm:text-2xl font-bold tnum">${selSh ? `${fmtT(selSh.s)}〜${fmtT(selSh.e)}` : '休み'}</div>
       ${selSh ? `<div class="text-sm sm:text-base font-semibold opacity-75 tnum">${fmtH(selSh.e - selSh.s)}</div>` : ''}
     </div>
-  </div>`;
+  </div>` : '';
 
   return `<div class="mx-auto max-w-3xl mt-3">
     <div class="mb-2 flex flex-wrap items-center justify-between gap-x-3 text-base sm:text-xl font-bold">
