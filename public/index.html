@@ -46,6 +46,8 @@
     transition:transform .06s,border-bottom-width .06s;
   }
   .btn:active{transform:translateY(3px);border-bottom-width:3px}
+  .btn-sm{min-height:42px;border-bottom-width:4px;border-radius:12px}
+  .btn-sm:active{transform:translateY(2px);border-bottom-width:2px}
   .btn[disabled]{opacity:.3;pointer-events:none}
   .btn-white{--bg:#fff;--bd:#2B2A26;--tx:#1F1E1A}
   .btn-dark{--bg:var(--sel);--bd:var(--selbd);--tx:#fff}
@@ -130,7 +132,16 @@ const fmtH = m => { const h = m/60; return (Number.isInteger(h) ? h : h.toFixed(
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tone = s => s < 720 ? 'tm-y' : (s < 960 ? 'tm-b' : 'tm-p');
 let holidays = {};
-const holidayOf = k => holidays[k] || '';
+const SEASONAL_JP = {
+  '12-31': '大晦日',
+  '01-01': '元日',
+  '01-02': '正月',
+  '01-03': '正月',
+  '08-13': 'お盆',
+  '08-14': 'お盆',
+  '08-15': 'お盆'
+};
+const holidayOf = k => holidays[k] || SEASONAL_JP[k.slice(5)] || '';
 const wdc = d => (d.i === 6 || holidayOf(d.key)) ? 'text-[#C0392B]' : d.i === 5 ? 'text-[#2F6DB5]' : '';
 const holPill = (k, cls='text-sm px-2.5 py-0.5') => {
   const h = holidayOf(k);
@@ -531,41 +542,41 @@ function headerHTML(){
   const adm = ui.mode === 'admin', back = ui.mode !== 'view';
   return `
   <header class="app-head sticky top-0 z-30" style="padding-top:env(safe-area-inset-top)">
-    <div class="mx-auto max-w-5xl flex items-center justify-between gap-2 px-3 sm:px-4 py-2">
+    <div class="mx-auto max-w-6xl flex items-center justify-between gap-2 px-3 sm:px-4 py-1.5 sm:py-2">
       <h1 class="flex items-center gap-2 text-lg sm:text-2xl font-bold tracking-wide shrink-0"><img src="/favicon.png" alt="Sushi Sada" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-[#D9D6CA] bg-[#F4F3EE] shrink-0"><span class="leading-tight">${adm ? '<span class="hidden sm:inline">Sushi Sada </span>シフト表' : '<span class="block text-xs sm:text-sm font-semibold opacity-75">Sushi Sada</span><span class="block">シフト表</span>'}</span></h1>
       <div class="flex items-center gap-1.5 sm:gap-2">
-        ${adm ? `<button class="btn btn-white px-2.5 sm:px-4 text-sm sm:text-lg" data-act="staffmgr">${I.users}<span>スタッフ</span></button>` : ''}
-        ${adm ? `<button class="btn btn-white px-2.5 sm:px-4 text-sm sm:text-lg" data-act="pinmgr">${I.key}<span class="hidden sm:inline">暗証番号</span><span class="sm:hidden">PIN</span></button>` : ''}
-        <button class="btn ${back ? 'btn-dark' : 'btn-white'} px-3 sm:px-5 text-sm sm:text-lg" data-act="admin">${back ? '<span class="hidden sm:inline">閲覧へ戻る</span><span class="sm:hidden">戻る</span>' : `${I.lock}<span>管理者</span>`}</button>
+        ${adm ? `<button class="btn btn-white btn-sm px-2.5 sm:px-4 text-sm sm:text-base" data-act="staffmgr">${I.users}<span>スタッフ</span></button>` : ''}
+        ${adm ? `<button class="btn btn-white btn-sm px-2.5 sm:px-4 text-sm sm:text-base" data-act="pinmgr">${I.key}<span class="hidden sm:inline">暗証番号</span><span class="sm:hidden">PIN</span></button>` : ''}
+        <button class="btn ${back ? 'btn-dark' : 'btn-white'} btn-sm px-3 sm:px-4 text-sm sm:text-base" data-act="admin">${back ? '<span class="hidden sm:inline">閲覧へ戻る</span><span class="sm:hidden">戻る</span>' : `${I.lock}<span>管理者</span>`}</button>
       </div>
     </div>
-    ${adm ? `<div class="mode-band text-center text-sm sm:text-base font-bold py-1.5">✎ 管理者モード（編集中）：マスをタップして変更</div>` : ''}
+    ${adm ? `<div class="mode-band text-center text-sm font-bold py-1">✎ 管理者モード（編集中）：タップして変更</div>` : ''}
   </header>`;
 }
 
 function mainHTML(C){
   const adm = C.admin;
-  let h = `<main class="mx-auto w-full max-w-5xl px-3 sm:px-4 pt-4" style="padding-bottom:calc(6rem + env(safe-area-inset-bottom))">`;
+  let h = `<main class="mx-auto w-full max-w-6xl px-2.5 sm:px-4 pt-2.5 sm:pt-3" style="padding-bottom:calc(3.5rem + env(safe-area-inset-bottom))">`;
   if (ui.notice){
-    h += `<div class="mb-4 rounded-2xl border-2 border-[#2E6B43] bg-[#E6EEDF] p-4 text-[#1E4129] font-bold flex items-center justify-between gap-3">
+    h += `<div class="mb-3 rounded-2xl border-2 border-[#2E6B43] bg-[#E6EEDF] px-4 py-2.5 text-[#1E4129] font-bold flex items-center justify-between gap-3">
       <span>${esc(ui.notice)}</span>
-      <button class="btn btn-white px-3 text-base" style="min-height:44px" data-act="clearnotice">OK</button>
+      <button class="btn btn-white btn-sm px-3 text-base" data-act="clearnotice">OK</button>
     </div>`;
   }
   if (ui.err){
-    h += `<div class="mb-4 rounded-2xl border-2 border-[#B3402F] bg-[#FDECE9] p-4 text-[#7A2518] font-bold flex flex-wrap items-center justify-between gap-3">
+    h += `<div class="mb-3 rounded-2xl border-2 border-[#B3402F] bg-[#FDECE9] px-4 py-2.5 text-[#7A2518] font-bold flex flex-wrap items-center justify-between gap-3">
       <span>${esc(ui.err)}</span>
-      <button class="btn btn-red-line px-4 text-base" data-act="retry">再接続</button>
+      <button class="btn btn-red-line btn-sm px-4 text-base" data-act="retry">再接続</button>
     </div>`;
   }
   h += periodBar(C);
   if (ui.loading){
-    return h + `<div class="mt-6 card tm-off p-6 text-center text-xl font-bold">読み込み中...</div></main>`;
+    return h + `<div class="mt-4 card tm-off p-6 text-center text-xl font-bold">読み込み中...</div></main>`;
   }
   if (!adm) h += filterBar();
   if (!data.staff.length) h += emptyHTML(adm);
   else if (!adm && ui.filter !== 'all') h += C.span === 'month' ? staffMonthView(ui.filter, C) : staffView(ui.filter, C);
-  else if (C.span === 'month') h += `<div class="mt-3">${monthBoardHTML(C)}</div>`;
+  else if (C.span === 'month') h += `<div class="mt-2.5">${monthBoardHTML(C)}</div>`;
   else h += `<div class="hidden md:block mt-3">${matrixHTML(C)}</div><div class="md:hidden mt-3">${phoneDayHTML(C)}</div>`;
   return h + '</main>';
 }
@@ -578,38 +589,34 @@ function periodLabel(C){
 
 function periodBar(C){
   const isM = C.span === 'month';
-  let h = `
-  <div class="grid grid-cols-2 gap-3 mb-3">
-    <button class="btn ${!isM?'btn-dark':'btn-white'} h-14 text-xl" data-act="span" data-v="week">週表示</button>
-    <button class="btn ${isM?'btn-dark':'btn-white'} h-14 text-xl" data-act="span" data-v="month">月表示</button>
-  </div>`;
-  if (isM){
-    const names = ['先月','今月','来月'];
-    return h + `
-    <div class="grid grid-cols-3 gap-3">
-      ${[-1,0,1].map(o => `<button class="btn ${ui.monthOffset===o?'btn-dark':'btn-white'} h-16 text-xl" data-act="month" data-v="${o}">${names[o+1]}</button>`).join('')}
-    </div>
-    <div class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <div class="text-lg sm:text-xl font-bold tnum">${C.year}年${C.month}月</div>
-      ${ui.monthOffset !== 0 ? `<button class="btn btn-blue px-4 text-lg" data-act="thismonth">今月へ戻る</button>` : ''}
-    </div>`;
-  }
   const a = C.days[0], b = C.days[6];
-  const names = ['先週','今週','来週'];
-  return h + `
-  <div class="grid grid-cols-3 gap-3">
-    ${[-1,0,1].map(o => `<button class="btn ${ui.offset===o?'btn-dark':'btn-white'} h-16 text-xl" data-act="week" data-v="${o}">${names[o+1]}</button>`).join('')}
+  const title = isM ? `${C.year}年${C.month}月` : `${a.m}月${a.day}日 〜 ${b.m}月${b.day}日`;
+  const off = isM ? ui.monthOffset : ui.offset;
+  const resetAct = isM ? 'thismonth' : 'thisweek';
+  const resetLbl = isM ? '今月へ' : '今週へ';
+  const names = isM ? ['先月','今月','来月'] : ['先週','今週','来週'];
+  const act = isM ? 'month' : 'week';
+
+  return `
+  <div class="flex items-center justify-between gap-2 mb-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="text-lg sm:text-xl font-bold tnum truncate">${title}</span>
+      ${off !== 0 ? `<button class="btn btn-blue btn-sm px-3 text-sm shrink-0" data-act="${resetAct}">${resetLbl}</button>` : ''}
+    </div>
+    <div class="inline-grid grid-cols-2 gap-1.5 shrink-0">
+      <button class="btn btn-sm ${!isM?'btn-dark':'btn-white'} px-3.5 sm:px-5 text-base sm:text-lg" data-act="span" data-v="week">週</button>
+      <button class="btn btn-sm ${isM?'btn-dark':'btn-white'} px-3.5 sm:px-5 text-base sm:text-lg" data-act="span" data-v="month">月</button>
+    </div>
   </div>
-  <div class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-    <div class="text-lg sm:text-xl font-bold tnum">${a.m}月${a.day}日 〜 ${b.m}月${b.day}日</div>
-    ${ui.offset !== 0 ? `<button class="btn btn-blue px-4 text-lg" data-act="thisweek">今週へ戻る</button>` : ''}
+  <div class="grid grid-cols-3 gap-2">
+    ${[-1,0,1].map(o => `<button class="btn btn-sm ${off===o?'btn-dark':'btn-white'} h-12 text-lg sm:text-xl" data-act="${act}" data-v="${o}">${names[o+1]}</button>`).join('')}
   </div>`;
 }
 
 function filterBar(){
   const list = [{id:'all', name:'全員'}].concat(data.staff);
-  return `<div class="mt-3 flex flex-wrap gap-3">` + list.map(s =>
-    `<button class="btn ${ui.filter===s.id?'btn-dark':'btn-white'} px-6 text-xl" data-act="filter" data-id="${esc(s.id)}">${esc(s.name)}</button>`
+  return `<div class="mt-2 flex flex-wrap gap-1.5 sm:gap-2">` + list.map(s =>
+    `<button class="btn btn-sm ${ui.filter===s.id?'btn-dark':'btn-white'} px-3.5 sm:px-5 text-base sm:text-lg" data-act="filter" data-id="${esc(s.id)}">${esc(s.name)}</button>`
   ).join('') + `</div>`;
 }
 
@@ -665,41 +672,41 @@ function matrixHTML(C){
 function dayCard(st, sh, adm, key, C){
   const t = adm ? totals(st.id, C.days) : null;
   const pLabel = periodLabel(C);
-  const left = `<div class="text-left min-w-0"><div class="text-[22px] font-bold break-all leading-tight">${esc(st.name)}</div>${adm ? `<div class="text-[15px] font-semibold opacity-75 tnum">${pLabel} ${t.n}日・${fmtH(t.m)}</div>` : ''}</div>`;
-  const right = `<div class="text-right shrink-0"><div class="text-[22px] font-bold tnum">${fmtT(sh.s)}〜${fmtT(sh.e)}</div><div class="text-[15px] font-semibold opacity-75 tnum">${fmtH(sh.e - sh.s)}</div></div>`;
+  const left = `<div class="text-left min-w-0"><div class="text-xl font-bold break-all leading-tight">${esc(st.name)}</div>${adm ? `<div class="text-sm font-semibold opacity-75 tnum">${pLabel} ${t.n}日・${fmtH(t.m)}</div>` : ''}</div>`;
+  const right = `<div class="text-right shrink-0"><div class="text-xl font-bold tnum">${fmtT(sh.s)}〜${fmtT(sh.e)}</div><div class="text-sm font-semibold opacity-75 tnum">${fmtH(sh.e - sh.s)}</div></div>`;
   return adm
-    ? `<button class="btn ${tone(sh.s)} w-full justify-between gap-3 px-4 py-2.5 min-h-[72px]" data-act="edit" data-id="${esc(st.id)}" data-date="${key}">${left}${right}</button>`
-    : `<div class="card ${tone(sh.s)} flex items-center justify-between gap-3 px-4 py-2.5 min-h-[68px]">${left}${right}</div>`;
+    ? `<button class="btn btn-sm ${tone(sh.s)} w-full justify-between gap-3 px-3.5 py-2 min-h-[60px]" data-act="edit" data-id="${esc(st.id)}" data-date="${key}">${left}${right}</button>`
+    : `<div class="card ${tone(sh.s)} flex items-center justify-between gap-3 px-3.5 py-2 min-h-[58px]">${left}${right}</div>`;
 }
 
-function dayDetailHTML(d, C){
+function dayDetailHTML(d, C, tight = false){
   const adm = C.admin;
   const working = [], off = [];
   data.staff.forEach(st => { const sh = getShift(d.key, st.id); sh ? working.push({st, sh}) : off.push(st); });
   working.sort((a,b) => a.sh.s - b.sh.s || a.sh.e - b.sh.e);
 
-  let h = `<div id="dayDetail" class="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="text-xl font-bold tnum ${holidayOf(d.key)?'text-[#C0392B]':''}">${d.m}月${d.day}日（${d.w}）</span>
-      ${d.isToday ? '<span class="rounded-full bg-[#1F5FA8] text-white text-base font-bold px-3 py-0.5">今日</span>' : ''}
-      ${holPill(d.key)}
+  let h = `<div id="dayDetail" class="${tight?'':'mt-4'} flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="text-lg sm:text-xl font-bold tnum ${holidayOf(d.key)?'text-[#C0392B]':''}">${d.m}月${d.day}日（${d.w}）</span>
+      ${d.isToday ? '<span class="rounded-full bg-[#1F5FA8] text-white text-xs sm:text-sm font-bold px-2.5 py-0.5">今日</span>' : ''}
+      ${holPill(d.key, 'text-xs sm:text-sm px-2.5 py-0.5')}
     </div>
-    <div class="text-xl font-bold tnum">出勤 ${working.length}人</div>
+    <div class="text-lg font-bold tnum">出勤 ${working.length}人</div>
   </div>`;
 
-  h += `<div class="mt-3 space-y-3">`;
-  if (!working.length) h += `<div class="card tm-off p-4 text-center text-xl font-bold">この日は全員休みです</div>`;
+  h += `<div class="mt-2 space-y-2">`;
+  if (!working.length) h += `<div class="card tm-off p-3 text-center text-lg font-bold">全員休みです</div>`;
   working.forEach(w => { h += dayCard(w.st, w.sh, adm, d.key, C); });
   h += `</div>`;
 
   if (adm && off.length){
-    h += `<div class="mt-5 text-lg font-bold text-[#6B6858]">休み（タップして追加）</div><div class="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-3">` +
+    h += `<div class="mt-3 text-base font-bold text-[#6B6858]">休み（タップして追加）</div><div class="mt-1.5 grid grid-cols-2 gap-2">` +
       off.map(st => { const t = totals(st.id, C.days);
-        return `<button class="btn tm-off flex-col gap-0 min-h-[68px] px-2 py-2" data-act="edit" data-id="${esc(st.id)}" data-date="${d.key}">
-          <span class="text-xl font-bold break-all">${esc(st.name)}</span>
-          <span class="text-[15px] font-semibold tnum">${t.n}日・${fmtH(t.m)}</span></button>`; }).join('') + `</div>`;
+        return `<button class="btn btn-sm tm-off flex-col gap-0 min-h-[56px] px-2 py-1.5" data-act="edit" data-id="${esc(st.id)}" data-date="${d.key}">
+          <span class="text-lg font-bold break-all leading-tight">${esc(st.name)}</span>
+          <span class="text-xs font-semibold tnum">${t.n}日・${fmtH(t.m)}</span></button>`; }).join('') + `</div>`;
   } else if (off.length && working.length){
-    h += `<div class="mt-4 rounded-2xl bg-[#ECEAE2] px-4 py-3 text-xl"><span class="font-bold text-[#6B6858]">休み</span>　${off.map(s => esc(s.name)).join('・')}</div>`;
+    h += `<div class="mt-2.5 rounded-xl bg-[#ECEAE2] px-3 py-2 text-base sm:text-lg"><span class="font-bold text-[#6B6858]">休み</span>　${off.map(s => esc(s.name)).join('・')}</div>`;
   }
   return h;
 }
@@ -708,10 +715,10 @@ function phoneDayHTML(C){
   let h = `<div class="grid grid-cols-7 gap-1.5">` + C.days.map(d => {
     const sel = d.key === ui.selDate, hol = holidayOf(d.key);
     const holBtn = !sel && !d.isToday && hol ? 'style="--bg:#FFF7F6;--bd:#D98880"' : '';
-    return `<button class="btn ${sel?'btn-dark':'btn-white'} ${d.isToday&&!sel?'today-btn':''} ${d.isPast&&!sel?'past':''} flex-col gap-0 h-[76px] px-0" ${holBtn} data-act="day" data-date="${d.key}">
-      <span class="text-lg font-bold ${sel?'':wdc(d)}">${d.w}</span>
-      <span class="text-2xl font-bold tnum ${sel?'':hol?'text-[#C0392B]':''}">${d.day}</span>
-      <span class="block w-2 h-2 rounded-full ${d.isToday ? (sel?'bg-white':'bg-[#1F5FA8]') : (hol ? (sel?'bg-white':'bg-[#C0392B]') : 'opacity-0')}"></span>
+    return `<button class="btn btn-sm ${sel?'btn-dark':'btn-white'} ${d.isToday&&!sel?'today-btn':''} ${d.isPast&&!sel?'past':''} flex-col gap-0 h-[64px] px-0" ${holBtn} data-act="day" data-date="${d.key}">
+      <span class="text-base font-bold leading-tight ${sel?'':wdc(d)}">${d.w}</span>
+      <span class="text-xl font-bold tnum leading-tight ${sel?'':hol?'text-[#C0392B]':''}">${d.day}</span>
+      <span class="block w-1.5 h-1.5 rounded-full ${d.isToday ? (sel?'bg-white':'bg-[#1F5FA8]') : (hol ? (sel?'bg-white':'bg-[#C0392B]') : 'opacity-0')}"></span>
     </button>`;
   }).join('') + `</div>`;
   const d = C.days.find(x => x.key === ui.selDate);
@@ -720,38 +727,28 @@ function phoneDayHTML(C){
 
 /* --- 月表示（全員） --- */
 function calWeekHeadHTML(){
-  return `<div class="grid grid-cols-7 gap-1 sm:gap-2 mb-1.5">` + WD.map((w, i) =>
-    `<div class="text-center text-base sm:text-lg font-bold py-1 ${i===5?'text-[#2F6DB5]':i===6?'text-[#C0392B]':''}">${w}</div>`
+  return `<div class="grid grid-cols-7 gap-1 md:gap-1.5 mb-1">` + WD.map((w, i) =>
+    `<div class="text-center text-sm sm:text-base font-bold py-0.5 ${i===5?'text-[#2F6DB5]':i===6?'text-[#C0392B]':''}">${w}</div>`
   ).join('') + `</div>`;
 }
 
 function monthTotalsHTML(C){
   const pLabel = periodLabel(C);
-  return `<div class="mt-6 pt-5 border-t-2 border-[#CFCBBD]">
-    <div class="text-lg sm:text-xl font-bold mb-3">${pLabel}の合計（${C.month}月）</div>
-    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">` +
+  return `<div class="mt-4 pt-3 border-t border-[#CFCBBD]">
+    <div class="text-sm sm:text-base font-bold text-[#6B6858] mb-2">${pLabel}の合計（${C.month}月）</div>
+    <div class="flex flex-wrap gap-2">` +
     data.staff.map(st => {
       const t = totals(st.id, C.days);
-      const inner = `<div class="text-xl font-bold break-all leading-tight">${esc(st.name)}</div>
-        <div class="mt-1 text-base font-semibold opacity-75 tnum">${t.n}日・${fmtH(t.m)}</div>`;
+      const inner = `<span>${esc(st.name)}</span><span class="opacity-75 tnum">${t.n}日・${fmtH(t.m)}</span>`;
       return C.admin
-        ? `<div class="rounded-xl bg-[#FBFAF6] border-2 border-[#D9D6CA] p-3 text-center">${inner}</div>`
-        : `<button class="btn btn-white flex-col gap-0 p-2.5 min-h-[76px]" data-act="filter" data-id="${esc(st.id)}">${inner}</button>`;
+        ? `<div class="rounded-xl bg-[#FBFAF6] border border-[#D9D6CA] px-3 py-1.5 text-sm sm:text-base font-bold flex items-center gap-2">${inner}</div>`
+        : `<button class="btn btn-white btn-sm px-3 text-sm sm:text-base gap-2" data-act="filter" data-id="${esc(st.id)}">${inner}</button>`;
     }).join('') + `</div></div>`;
 }
 
-function monthHolidaysHTML(C){
-  const list = C.days.filter(d => holidayOf(d.key));
-  if (!list.length) return '';
-  return `<div class="mt-3 flex flex-wrap items-center gap-2">
-    <span class="text-sm sm:text-base font-bold text-[#C0392B]">祝日：</span>` +
-    list.map(d => `<button class="rounded-full border border-[#DF9B92] bg-[#FFF5F5] text-[#C0392B] px-3 py-1 text-sm font-bold tnum cursor-pointer hover:bg-[#FDECE9]" data-act="day" data-date="${d.key}" data-jump="1">${d.m}/${d.day} ${esc(holidayOf(d.key))}</button>`).join('') +
-  `</div>`;
-}
-
 function monthBoardHTML(C){
-  const blankPhone = `<div class="md:hidden rounded-xl bg-[#EAE7DC]/55 h-[64px]"></div>`;
-  const blankDesk = `<div class="hidden md:block rounded-xl bg-[#EAE7DC]/55 min-h-[112px]"></div>`;
+  const blankPhone = `<div class="md:hidden rounded-xl bg-[#EAE7DC]/55 h-[50px]"></div>`;
+  const blankDesk = `<div class="hidden md:block rounded-xl bg-[#EAE7DC]/55 min-h-[82px]"></div>`;
   const lead = (blankPhone + blankDesk).repeat(C.leading);
   const trail = (blankPhone + blankDesk).repeat(C.trailing);
 
@@ -763,14 +760,14 @@ function monthBoardHTML(C){
     working.sort((a,b) => a.sh.s - b.sh.s || a.sh.e - b.sh.e);
 
     const phoneHolStyle = !sel && !d.isToday && hol ? 'style="--bg:#FFF5F5;--bd:#D98880"' : '';
-    const phoneCell = `<button class="md:hidden btn ${sel?'btn-dark':'btn-white'} ${d.isToday&&!sel?'today-btn':''} ${d.isPast&&!sel?'past':''} flex-col gap-0.5 h-[64px] px-0.5" ${phoneHolStyle} data-act="day" data-date="${d.key}" data-jump="1">
-      <span class="text-xl font-bold tnum leading-none ${sel?'':wdc(d)}">${d.day}</span>
-      <span class="text-xs font-bold tnum leading-none ${sel?'opacity-90':hol?'text-[#C0392B]':working.length?'text-[#1F5FA8]':'opacity-45'}">${hol?'祝 ':''}${working.length}人</span>
+    const phoneCell = `<button class="md:hidden btn btn-sm ${sel?'btn-dark':'btn-white'} ${d.isToday&&!sel?'today-btn':''} ${d.isPast&&!sel?'past':''} flex-col gap-0 h-[50px] px-0.5" ${phoneHolStyle} data-act="day" data-date="${d.key}">
+      <span class="text-base font-bold tnum leading-none ${sel?'':wdc(d)}">${d.day}</span>
+      <span class="text-[11px] font-bold tnum leading-tight ${sel?'opacity-90':hol?'text-[#C0392B]':working.length?'text-[#1F5FA8]':'opacity-45'}">${hol?'祝 ':''}${working.length}人</span>
     </button>`;
 
-    const items = working.slice(0, 4).map(({st, sh}) =>
-      `<div class="rounded-md px-1.5 py-0.5 text-xs font-bold truncate tnum card ${tone(sh.s)}" style="border-width:1px">${esc(st.name)} ${fmtT(sh.s)}</div>`
-    ).join('') + (working.length > 4 ? `<div class="text-xs font-bold text-[#6B6858] px-1">他 ${working.length - 4}人</div>` : '');
+    const items = working.slice(0, 3).map(({st, sh}) =>
+      `<div class="rounded px-1 py-0.5 text-[11px] font-bold truncate tnum card ${tone(sh.s)}" style="border-width:1px">${esc(st.name)} ${fmtT(sh.s)}</div>`
+    ).join('') + (working.length > 3 ? `<div class="text-[11px] font-bold text-[#6B6858] px-0.5">+${working.length - 3}人</div>` : '');
 
     const deskStyle = sel
       ? (hol ? 'border-[#C0392B] bg-white ring-2 ring-[#C0392B]' : 'border-[#2B2A26] bg-white ring-2 ring-[#2B2A26]')
@@ -780,24 +777,22 @@ function monthBoardHTML(C){
           ? 'border-[#DF9B92] bg-[#FFF7F6] hover:border-[#C0392B]'
           : 'border-[#D9D6CA] bg-[#FBFAF6] hover:border-[#8C887A]';
 
-    const deskCell = `<button class="hidden md:flex flex-col justify-start text-left rounded-xl border-2 p-1.5 min-h-[112px] gap-1 cursor-pointer transition ${deskStyle} ${d.isPast&&!sel&&!d.isToday?'opacity-60':''}" data-act="day" data-date="${d.key}" data-jump="1">
+    const deskCell = `<button class="hidden md:flex flex-col justify-start text-left rounded-xl border-2 p-1.5 min-h-[82px] gap-0.5 cursor-pointer transition ${deskStyle} ${d.isPast&&!sel&&!d.isToday?'opacity-60':''}" data-act="day" data-date="${d.key}">
       <div class="w-full flex items-center justify-between gap-1">
-        <span class="text-base font-bold tnum leading-none ${d.isToday&&!hol?'text-[#1F5FA8]':wdc(d)}">${d.day}${d.isToday?' <span class="text-xs">今日</span>':''}</span>
-        <span class="text-xs font-bold tnum ${working.length?'text-[#1F5FA8]':'text-[#7A776C]'}">${working.length}人</span>
+        <span class="text-sm font-bold tnum leading-none ${d.isToday&&!hol?'text-[#1F5FA8]':wdc(d)}">${d.day}${d.isToday?' <span class="text-[11px]">今日</span>':''}</span>
+        <span class="text-[11px] font-bold tnum ${working.length?'text-[#1F5FA8]':'text-[#7A776C]'}">${working.length}人</span>
       </div>
       ${hol ? `<div class="w-full text-[11px] font-bold text-[#C0392B] leading-tight truncate">${esc(hol)}</div>` : ''}
-      <div class="w-full space-y-1 mt-0.5">${items || '<div class="text-xs font-semibold text-[#7A776C] pt-1">休み</div>'}</div>
+      <div class="w-full space-y-0.5 mt-0.5">${items || '<div class="text-[11px] font-semibold text-[#7A776C]">休み</div>'}</div>
     </button>`;
 
     return phoneCell + deskCell;
   }).join('');
 
   const d = C.days.find(x => x.key === ui.selDate);
-  return calWeekHeadHTML()
-    + `<div class="grid grid-cols-7 gap-1 md:gap-2">${lead}${cells}${trail}</div>`
-    + monthHolidaysHTML(C)
-    + dayDetailHTML(d, C)
-    + monthTotalsHTML(C);
+  const calBlock = `<div>${calWeekHeadHTML()}<div class="grid grid-cols-7 gap-1 md:gap-1.5">${lead}${cells}${trail}</div>${monthTotalsHTML(C)}</div>`;
+  const sideBlock = `<div class="mt-4 lg:mt-0 lg:sticky lg:top-[68px] lg:rounded-2xl lg:border-2 lg:border-[#D9D6CA] lg:bg-[#FBFAF6]/95 lg:p-3.5">${dayDetailHTML(d, C, true)}</div>`;
+  return `<div class="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-4 lg:items-start">${calBlock}${sideBlock}</div>`;
 }
 
 /* --- 個人表示（週・月） --- */
@@ -807,29 +802,30 @@ function todayStaffCard(id, C){
   if (!td) return '';
   const sh = getShift(td.key, id);
   const hol = holidayOf(td.key);
-  return `<div class="card ${sh ? tone(sh.s) : 'tm-off'} p-5 text-center">
-    <div class="text-lg sm:text-xl font-bold flex flex-wrap items-center justify-center gap-2">
+  return `<div class="card ${sh ? tone(sh.s) : 'tm-off'} p-4 text-center">
+    <div class="text-base sm:text-xl font-bold flex flex-wrap items-center justify-center gap-2">
       <span>${esc(st.name)}さん　今日 ${td.m}月${td.day}日（${td.w}）</span>
-      ${hol ? holPill(td.key, 'text-sm px-2.5 py-0.5') : ''}
+      ${hol ? holPill(td.key, 'text-xs sm:text-sm px-2.5 py-0.5') : ''}
     </div>
     ${sh
-      ? `<div class="mt-2 text-4xl sm:text-5xl font-bold tnum">${fmtT(sh.s)}<span class="mx-1.5 text-2xl sm:text-3xl">〜</span>${fmtT(sh.e)}</div>
-         <div class="mt-1 text-xl font-bold tnum">${fmtH(sh.e - sh.s)}</div>`
-      : `<div class="mt-2 text-5xl font-bold">休み</div>`}
+      ? `<div class="mt-1.5 text-3xl sm:text-5xl font-bold tnum">${fmtT(sh.s)}<span class="mx-1.5 text-xl sm:text-3xl">〜</span>${fmtT(sh.e)}</div>
+         <div class="mt-1 text-lg sm:text-xl font-bold tnum">${fmtH(sh.e - sh.s)}</div>`
+      : `<div class="mt-1.5 text-4xl sm:text-5xl font-bold">休み</div>`}
   </div>`;
 }
 
 function staffMonthView(id, C){
+  const st = data.staff.find(s => s.id === id);
   const t = totals(id, C.days);
   const label = periodLabel(C);
-  const blank = `<div class="rounded-xl bg-[#EAE7DC]/55 min-h-[68px] sm:min-h-[84px]"></div>`;
+  const blank = `<div class="rounded-xl bg-[#EAE7DC]/55 min-h-[54px] sm:min-h-[68px]"></div>`;
   const cells = C.days.map(d => {
     const sh = getShift(d.key, id);
     const sel = d.key === ui.selDate;
     const hol = holidayOf(d.key);
     const toneCls = sh ? tone(sh.s) : 'tm-off';
     const ring = sel ? 'ring-2 ring-[#2B2A26]' : (d.isToday ? 'ring-2 ring-[#1F5FA8]' : (hol ? '!border-[#C0392B]' : ''));
-    return `<button class="card ${toneCls} ${ring} ${d.isPast&&!sel&&!d.isToday?'past':''} flex flex-col items-center justify-between p-1 sm:p-1.5 min-h-[68px] sm:min-h-[84px] text-center cursor-pointer" data-act="day" data-date="${d.key}">
+    return `<button class="card ${toneCls} ${ring} ${d.isPast&&!sel&&!d.isToday?'past':''} flex flex-col items-center justify-between p-1 sm:p-1.5 min-h-[54px] sm:min-h-[68px] text-center cursor-pointer" data-act="day" data-date="${d.key}">
       <div class="w-full flex items-center justify-between text-xs sm:text-sm font-bold leading-none">
         <span class="${wdc(d)} tnum">${d.day}</span>
         ${d.isToday ? '<span class="rounded bg-[#1F5FA8] text-white px-1 text-[10px]">今日</span>' : (hol ? '<span class="rounded bg-[#C0392B] text-white px-1 text-[10px]">祝</span>' : '')}
@@ -842,26 +838,24 @@ function staffMonthView(id, C){
 
   const selDay = C.days.find(x => x.key === ui.selDate);
   const selSh = getShift(selDay.key, id);
-  const selCard = `<div id="dayDetail" class="mt-4 card ${selSh?tone(selSh.s):'tm-off'} p-4 flex flex-wrap items-center justify-between gap-3">
-    <div class="flex flex-wrap items-center gap-2 text-xl font-bold tnum">
+  const selCard = `<div id="dayDetail" class="mt-3 card ${selSh?tone(selSh.s):'tm-off'} p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-1.5 text-lg sm:text-xl font-bold tnum">
       <span class="${holidayOf(selDay.key)?'text-[#C0392B]':''}">${selDay.m}月${selDay.day}日（${selDay.w}）</span>
-      ${selDay.isToday?'<span class="rounded-full bg-[#1F5FA8] text-white text-sm px-2.5 py-0.5">今日</span>':''}
-      ${holPill(selDay.key)}
+      ${selDay.isToday?'<span class="rounded-full bg-[#1F5FA8] text-white text-xs sm:text-sm px-2.5 py-0.5">今日</span>':''}
+      ${holPill(selDay.key, 'text-xs sm:text-sm px-2.5 py-0.5')}
     </div>
     <div class="text-right ml-auto">
-      <div class="text-2xl font-bold tnum">${selSh ? `${fmtT(selSh.s)}〜${fmtT(selSh.e)}` : '休み'}</div>
-      ${selSh ? `<div class="text-base font-semibold opacity-75 tnum">${fmtH(selSh.e - selSh.s)}</div>` : ''}
+      <div class="text-xl sm:text-2xl font-bold tnum">${selSh ? `${fmtT(selSh.s)}〜${fmtT(selSh.e)}` : '休み'}</div>
+      ${selSh ? `<div class="text-sm sm:text-base font-semibold opacity-75 tnum">${fmtH(selSh.e - selSh.s)}</div>` : ''}
     </div>
   </div>`;
 
-  return `<div class="mx-auto max-w-3xl mt-4">
-    ${todayStaffCard(id, C)}
-    <div class="mt-5 mb-3 flex flex-wrap items-center justify-between gap-x-3 text-lg sm:text-xl font-bold">
-      <span>${label}の出勤　<span class="tnum">${t.n}日</span></span><span class="tnum">合計 ${fmtH(t.m)}</span>
+  return `<div class="mx-auto max-w-3xl mt-3">
+    <div class="mb-2 flex flex-wrap items-center justify-between gap-x-3 text-base sm:text-xl font-bold">
+      <span>${esc(st.name)}さん　${label}の出勤 <span class="tnum">${t.n}日</span></span><span class="tnum">合計 ${fmtH(t.m)}</span>
     </div>
     ${calWeekHeadHTML()}
-    <div class="grid grid-cols-7 gap-1 sm:gap-2">${blank.repeat(C.leading)}${cells}${blank.repeat(C.trailing)}</div>
-    ${monthHolidaysHTML(C)}
+    <div class="grid grid-cols-7 gap-1 sm:gap-1.5">${blank.repeat(C.leading)}${cells}${blank.repeat(C.trailing)}</div>
     ${selCard}
   </div>`;
 }
@@ -1420,13 +1414,7 @@ document.addEventListener('click', ev => {
     case 'month': ui.monthOffset = +el.dataset.v; ui.selDate = null; render(); break;
     case 'thismonth': ui.monthOffset = 0; ui.selDate = null; render(); break;
     case 'filter': ui.filter = el.dataset.id; render(); break;
-    case 'day':
-      ui.selDate = el.dataset.date; render();
-      if (el.dataset.jump === '1'){
-        const det = document.getElementById('dayDetail');
-        if (det) det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-      break;
+    case 'day': ui.selDate = el.dataset.date; render(); break;
     case 'pinkey': pinPress(el.dataset.k); break;
     case 'pindel': pinDel(); break;
     case 'pinsubmit': submitPin(); break;
