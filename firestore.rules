@@ -1,0 +1,159 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model & Security Model Caveats
+    // ===============================================================
+    //
+    // IMPORTANT SECURITY CAVEAT (Unauthenticated Internal Shop / Test Mode):
+    //   Per explicit project requirements, Firebase Authentication is NOT
+    //   enabled in public/index.html. Staff read the shift schedule directly
+    //   without signing in, and admin edits are gated solely behind a
+    //   client-side 4-digit PIN ('1234'). Because Firestore Security Rules
+    //   execute server-side and cannot verify a client-side UI PIN, any
+    //   unauthenticated caller with the Firebase project configuration can
+    //   read, create, update, or delete documents in `staff` and `shifts`
+    //   directly (subject to the strict schema validation below).
+    //   Before broad or untrusted deployment, enable Firebase Authentication
+    //   (plus custom claims/allowlist for admin writes) and Firebase App Check.
+    //
+    // This security rules file assumes the following data structures:
+    //
+    // Collection: meta
+    // Document ID: 'app' ONLY (list, update, delete denied)
+    // Fields:
+    //   - seeded: bool (required, must be true) - one-time seed marker
+    //   - v: int (required, must be 1) - schema version
+    //
+    // Collection: staff
+    // Document ID: ^s[a-zA-Z0-9_-]{1,40}$ (e.g., 's1', 's' + base36 timestamp)
+    // Fields:
+    //   - name: string (required, trimmed, non-empty, 1..8 chars) - display name
+    //   - order: number (required, 0 <= order <= 9007199254740991) - sort order
+    //
+    // Collection: shifts
+    // Document ID: {date}_{staffId} (must equal date + '_' + staffId)
+    // Fields:
+    //   - date: string (required, immutable, YYYY-MM-DD) - shift date key
+    //   - staffId: string (required, immutable, ^s[a-zA-Z0-9_-]{1,40}$) - staff ref
+    //   - s: int (required, 0..1410, multiple of 30) - start minutes from 00:00
+    //   - e: int (required, s+30..1440, multiple of 30) - end minutes from 00:00
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Auth helper retained for future hardening (intentionally NOT enforced
+    // because unauthenticated shop/test access was explicitly requested).
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Validate required fields exist on the incoming document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate the incoming document contains only explicitly allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate specified immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate staff document ID format (prevents path injection / unbounded IDs)
+    function isValidStaffId(staffId) {
+      return staffId is string &&
+             staffId.matches('^s[a-zA-Z0-9_-]{1,40}$');
+    }
+
+    // Validate YYYY-MM-DD date string format (month 01-12, day 01-31)
+    function isValidDateKey(dateStr) {
+      return dateStr is string &&
+             dateStr.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    // Validate 30-minute step integer within [minVal, maxVal]
+    function isHalfHourStep(val, minVal, maxVal) {
+      return val is int &&
+             val >= minVal &&
+             val <= maxVal &&
+             val % 30 == 0;
+    }
+
+    // ===============================================================
+    // Domain Validators (Called on both create and update where allowed)
+    // ===============================================================
+
+    function isValidMetaApp(data) {
+      return hasRequiredFields(['seeded', 'v']) &&
+             hasOnlyAllowedFields(['seeded', 'v']) &&
+             data.seeded is bool &&
+             data.seeded == true &&
+             data.v is int &&
+             data.v == 1;
+    }
+
+    function isValidStaff(data) {
+      return hasRequiredFields(['name', 'order']) &&
+             hasOnlyAllowedFields(['name', 'order']) &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 8 &&
+             data.name.trim() == data.name &&
+             data.order is number &&
+             data.order >= 0 &&
+             data.order <= 9007199254740991;
+    }
+
+    function isValidShift(data, shiftId) {
+      return hasRequiredFields(['date', 'staffId', 's', 'e']) &&
+             hasOnlyAllowedFields(['date', 'staffId', 's', 'e']) &&
+             isValidDateKey(data.date) &&
+             isValidStaffId(data.staffId) &&
+             shiftId == data.date + '_' + data.staffId &&
+             isHalfHourStep(data.s, 0, 1410) &&
+             isHalfHourStep(data.e, data.s + 30, 1440);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Default deny all paths unless explicitly matched below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // App bootstrap metadata: single-doc get and one-time create on meta/app
+    match /meta/{docId} {
+      allow get: if docId == 'app';
+      allow list: if false;
+      allow create: if docId == 'app' && isValidMetaApp(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Staff directory: ordered read, schema-validated create/update, delete
+    match /staff/{staffId} {
+      allow read: if true;
+      allow create, update: if isValidStaffId(staffId) && isValidStaff(request.resource.data);
+      allow delete: if isValidStaffId(staffId);
+    }
+
+    // Shift assignments: queried by date or staffId, schema-validated writes, delete
+    match /shifts/{shiftId} {
+      allow read: if true;
+      allow create: if isValidShift(request.resource.data, shiftId);
+      allow update: if isValidShift(request.resource.data, shiftId) &&
+                       areImmutableFieldsUnchanged(['date', 'staffId']);
+      allow delete: if true;
+    }
+  }
+}

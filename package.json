@@ -1,0 +1,10 @@
+{
+  "name": "sushi-sada",
+  "version": "1.0.0",
+  "private": true,
+  "description": "シフト表 (Sushi Sada Shift Manager)",
+  "scripts": {
+    "dev": "npx -y firebase-tools@latest emulators:start",
+    "deploy": "npx -y firebase-tools@latest deploy"
+  }
+}

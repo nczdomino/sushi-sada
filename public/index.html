@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="シフト表">
+<meta name="theme-color" content="#F4F3EE">
+<title>シフト表</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  html{-webkit-text-size-adjust:100%;touch-action:manipulation}
+  *{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  /* モード別の配色：閲覧＝紙色＋墨色 / 管理者＝若草色＋深緑 */
+  :root{--page:#F4F3EE;--head:#FBFAF6;--headbd:#D9D6CA;--headtx:#1F1E1A;--sel:#2B2A26;--selbd:#000;--band-bg:#2B2A26;--band-tx:#fff}
+  body.admin{--page:#E6EEDF;--head:#2E5E3E;--headbd:#1E4129;--headtx:#fff;--sel:#2E6B43;--selbd:#1B4429;--band-bg:#CFE3C8;--band-tx:#1E4129}
+  .app-head{background:var(--head);border-bottom:3px solid var(--headbd);color:var(--headtx)}
+  .mode-band{background:var(--band-bg);color:var(--band-tx)}
+  body{
+    margin:0;background:var(--page);color:#1F1E1A;font-size:18px;transition:background .2s;
+    font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic","Meiryo",system-ui,sans-serif;
+  }
+  .tnum{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+  /* 時間帯の色 */
+  .tm-y{--bg:#FFF0B3;--bd:#C9A62B;--tx:#5A4300}
+  .tm-b{--bg:#D3E6F8;--bd:#6C9ED2;--tx:#14406C}
+  .tm-p{--bg:#E4D9F4;--bd:#9279C4;--tx:#3F2775}
+  .tm-off{--bg:#ECEAE2;--bd:#B5B2A5;--tx:#7A776C}
+
+  /* 立体ボタン */
+  .btn{
+    box-sizing:border-box;min-height:56px;
+    border:2px solid var(--bd,#2B2A26);border-bottom-width:6px;border-radius:14px;
+    background:var(--bg,#fff);color:var(--tx,#1F1E1A);
+    font-weight:700;font-family:inherit;font-size:inherit;line-height:1.25;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    cursor:pointer;user-select:none;-webkit-user-select:none;
+    transition:transform .06s,border-bottom-width .06s;
+  }
+  .btn:active{transform:translateY(3px);border-bottom-width:3px}
+  .btn[disabled]{opacity:.3;pointer-events:none}
+  .btn-white{--bg:#fff;--bd:#2B2A26;--tx:#1F1E1A}
+  .btn-dark{--bg:var(--sel);--bd:var(--selbd);--tx:#fff}
+  .btn-blue{--bg:#1F5FA8;--bd:#123E72;--tx:#fff}
+  .btn-red{--bg:#B3402F;--bd:#7A2518;--tx:#fff}
+  .btn-red-line{--bg:#fff;--bd:#B3402F;--tx:#B3402F}
+  .today-btn{--bd:#1F5FA8}
+
+  .card{background:var(--bg);border:2px solid var(--bd);color:var(--tx);border-radius:14px}
+  .chip{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    height:78px;border-radius:12px;background:var(--bg);border:2px solid var(--bd);color:var(--tx);
+    font-weight:700;line-height:1.2;font-size:18px;font-variant-numeric:tabular-nums;
+  }
+  .dash{font-size:13px;opacity:.7;line-height:1}
+
+  .dh{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    min-height:64px;border-radius:12px;background:#FBFAF6;border:2px solid #D9D6CA;line-height:1.2;
+  }
+  .dh-today{background:#1F5FA8;border-color:#123E72}
+  .dh-today div{color:#fff!important}
+  .cw{padding:3px}
+  .cw-today{background:#D5E5F6}
+  .past{opacity:.5}
+
+  .shake{animation:shake .35s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal"></div>
+<noscript>JavaScriptを有効にしてください。</noscript>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import {
+  getFirestore,
+  collection,
+  doc,
+  query,
+  where,
+  orderBy,
+  onSnapshot,
+  setDoc,
+  deleteDoc,
+  getDocs,
+  writeBatch,
+  runTransaction
+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAiFQmbDI0cFA_kqtCZrdcEz80ljX2jXJo",
+  authDomain: "sushi-sada.firebaseapp.com",
+  projectId: "sushi-sada",
+  storageBucket: "sushi-sada.firebasestorage.app",
+  messagingSenderId: "32768748682",
+  appId: "1:32768748682:web:861ef9b0e4b15afb9dd173",
+  measurementId: "G-HBH8LBGXZF"
+};
+
+const fbApp = initializeApp(firebaseConfig);
+const db = getFirestore(fbApp);
+
+const WD = ['月','火','水','木','金','土','日'];
+const PIN = '1234';
+
+/* ---------- helpers ---------- */
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays = (d,n) => new Date(d.getFullYear(), d.getMonth(), d.getDate()+n);
+const mondayOf = d => addDays(d, -((d.getDay()+6)%7));
+const parseKey = k => { const [y,m,d] = k.split('-').map(Number); return new Date(y,m-1,d); };
+const fmtT = m => `${Math.floor(m/60)}:${pad(m%60)}`;
+const fmtH = m => { const h = m/60; return (Number.isInteger(h) ? h : h.toFixed(1)) + '時間'; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tone = s => s < 720 ? 'tm-y' : (s < 960 ? 'tm-b' : 'tm-p');
+const wdc = d => d.i === 5 ? 'text-[#2F6DB5]' : d.i === 6 ? 'text-[#C0392B]' : '';
+
+const svg = (p, c='w-6 h-6', sw=1.5) =>
+  `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const I = {
+  cal: svg('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>','w-7 h-7'),
+  lock: svg('<rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>','w-6 h-6 hidden sm:block'),
+  users: svg('<circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M17 14c2.6 0 4.5 1.8 4.5 4.5"/>','w-6 h-6 hidden sm:block'),
+  x: svg('<path d="M6 6l12 12M18 6L6 18"/>','w-7 h-7'),
+  minus: svg('<path d="M5 12h14"/>','w-10 h-10',2),
+  plus: svg('<path d="M12 5v14M5 12h14"/>','w-10 h-10',2),
+  back: svg('<path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/>','w-8 h-8')
+};
+
+/* ---------- state & data ---------- */
+const data = { v: 1, staff: [], shifts: {} };
+const ui = {
+  mode: 'view',            // view | pin | admin
+  offset: 0, filter: 'all', selDate: null,
+  pin: '', pinErr: false,
+  edit: null, editErr: '',
+  staffModal: false, staffErr: '', staffDraft: '',
+  confirm: null, confirmErr: '',
+  loading: true, saving: false, err: ''
+};
+const app = document.getElementById('app');
+const modal = document.getElementById('modal');
+let lastDay = ymd(new Date());
+
+let staffReady = false;
+let shiftsReady = false;
+let seedAttempted = false;
+let seedChecking = false;
+let staffUnsub = null;
+let shiftUnsub = null;
+let currentRangeStart = null;
+
+function maybeReady(){
+  ui.loading = !(staffReady && shiftsReady && !seedChecking);
+  render();
+}
+
+async function ensureSeeded(){
+  if (seedChecking) return;
+  seedChecking = true;
+  try{
+    const metaRef = doc(db, 'meta', 'app');
+    await runTransaction(db, async (tx) => {
+      const metaSnap = await tx.get(metaRef);
+      if (metaSnap.exists()) return;
+      const P = [
+        ['田中',[0,1,2,3,4],540,1020],
+        ['佐藤',[1,3,5],600,900],
+        ['鈴木',[2,3,4,5,6],1020,1320],
+        ['高橋',[0,2,4,6],750,1080],
+        ['山田',[0,1,3,4,5],480,720]
+      ];
+      const base = mondayOf(new Date());
+      tx.set(metaRef, { seeded: true, v: 1 });
+      P.forEach(([name, days, s, e], i) => {
+        const id = 's' + (i + 1);
+        tx.set(doc(db, 'staff', id), { name, order: i + 1 });
+        for (let w = -1; w <= 1; w++){
+          days.forEach(j => {
+            const date = ymd(addDays(base, w * 7 + j));
+            tx.set(doc(db, 'shifts', `${date}_${id}`), { date, staffId: id, s, e });
+          });
+        }
+      });
+    });
+  }catch(err){
+    console.error('Seed error:', err);
+    ui.err = 'データベースへの接続・初期作成に失敗しました。Firestoreの設定を確認してください。';
+  }finally{
+    seedChecking = false;
+    maybeReady();
+  }
+}
+
+function subscribeStaff(){
+  if (staffUnsub) staffUnsub();
+  const q = query(collection(db, 'staff'), orderBy('order', 'asc'));
+  staffUnsub = onSnapshot(q, (snap) => {
+    data.staff = snap.docs.map(d => {
+      const v = d.data();
+      return { id: d.id, name: String(v.name || ''), order: Number(v.order) || 0 };
+    });
+    staffReady = true;
+    ui.err = '';
+    if (snap.empty && !seedAttempted){
+      seedAttempted = true;
+      ensureSeeded();
+    } else {
+      maybeReady();
+    }
+  }, (err) => {
+    console.error('Staff snapshot error:', err);
+    staffReady = true;
+    ui.err = 'スタッフデータの読み込みに失敗しました。Firestoreの設定・ルールを確認してください。';
+    maybeReady();
+  });
+}
+
+function subscribeShifts(force = false){
+  const rangeStart = ymd(addDays(mondayOf(new Date()), -35));
+  if (!force && rangeStart === currentRangeStart && shiftUnsub) return;
+  currentRangeStart = rangeStart;
+  if (shiftUnsub) shiftUnsub();
+  const q = query(collection(db, 'shifts'), where('date', '>=', rangeStart));
+  shiftUnsub = onSnapshot(q, (snap) => {
+    const next = {};
+    snap.forEach(d => {
+      const v = d.data();
+      if (v && typeof v.date === 'string' && typeof v.staffId === 'string' && typeof v.s === 'number' && typeof v.e === 'number'){
+        (next[v.date] = next[v.date] || {})[v.staffId] = { s: v.s, e: v.e };
+      }
+    });
+    data.shifts = next;
+    shiftsReady = true;
+    ui.err = '';
+    maybeReady();
+  }, (err) => {
+    console.error('Shifts snapshot error:', err);
+    shiftsReady = true;
+    ui.err = 'シフトデータの読み込みに失敗しました。Firestoreの設定・ルールを確認してください。';
+    maybeReady();
+  });
+}
+
+function startSync(){
+  subscribeStaff();
+  subscribeShifts(true);
+}
+
+const getShift = (key,id) => (data.shifts[key] && data.shifts[key][id]) || null;
+const totals = (id, days) => {
+  let n = 0, m = 0;
+  days.forEach(d => { const s = getShift(d.key,id); if (s){ n++; m += s.e - s.s; } });
+  return {n, m};
+};
+function usual(id, date){
+  const mon = mondayOf(parseKey(date));
+  const keys = [0,1,2,3,4,5,6].map(i => ymd(addDays(mon,i)));
+  let count = {};
+  const scan = ks => ks.forEach(k => {
+    const s = getShift(k,id);
+    if (s){ const t = s.s + '-' + s.e; count[t] = (count[t]||0) + 1; }
+  });
+  scan(keys);
+  if (!Object.keys(count).length) scan(Object.keys(data.shifts));
+  let best = null, bn = 0;
+  Object.keys(count).forEach(t => { if (count[t] > bn){ bn = count[t]; best = t; } });
+  if (best){ const [s,e] = best.split('-').map(Number); return {s,e}; }
+  return {s:540, e:1020};
+}
+
+/* ---------- render ---------- */
+function render(){
+  const now = new Date(), todayStr = ymd(now);
+  const base = addDays(mondayOf(now), ui.offset*7);
+  const days = WD.map((w,i) => {
+    const d = addDays(base,i), key = ymd(d);
+    return {i, w, key, m:d.getMonth()+1, day:d.getDate(), isToday:key===todayStr, isPast:key<todayStr};
+  });
+  if (!days.some(x => x.key === ui.selDate)) ui.selDate = ui.offset === 0 ? todayStr : days[0].key;
+  if (ui.filter !== 'all' && !data.staff.some(s => s.id === ui.filter)) ui.filter = 'all';
+  const C = {days, todayStr, admin: ui.mode === 'admin'};
+  document.body.classList.toggle('admin', C.admin);
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) tc.setAttribute('content', C.admin ? '#2E5E3E' : '#F4F3EE');
+  app.innerHTML = headerHTML() + (ui.mode === 'pin' ? pinHTML() : mainHTML(C));
+  renderModal();
+}
+
+function headerHTML(){
+  const adm = ui.mode === 'admin', back = ui.mode !== 'view';
+  return `
+  <header class="app-head sticky top-0 z-30" style="padding-top:env(safe-area-inset-top)">
+    <div class="mx-auto max-w-5xl flex items-center justify-between gap-2 px-3 sm:px-4 py-2">
+      <h1 class="flex items-center gap-2 text-xl sm:text-2xl font-bold tracking-wide">${I.cal}シフト表</h1>
+      <div class="flex items-center gap-2">
+        ${adm ? `<button class="btn btn-white px-3 sm:px-5 text-base sm:text-lg" data-act="staffmgr">${I.users}<span>スタッフ</span></button>` : ''}
+        <button class="btn ${back ? 'btn-dark' : 'btn-white'} px-3 sm:px-5 text-base sm:text-lg" data-act="admin">${back ? '閲覧へ戻る' : `${I.lock}<span>管理者</span>`}</button>
+      </div>
+    </div>
+    ${adm ? `<div class="mode-band text-center text-base font-bold py-1.5">✎ 管理者モード（編集中）：マスをタップして変更</div>` : ''}
+  </header>`;
+}
+
+function mainHTML(C){
+  const adm = C.admin;
+  let h = `<main class="mx-auto w-full max-w-5xl px-3 sm:px-4 pt-4" style="padding-bottom:calc(6rem + env(safe-area-inset-bottom))">`;
+  if (ui.err){
+    h += `<div class="mb-4 rounded-2xl border-2 border-[#B3402F] bg-[#FDECE9] p-4 text-[#7A2518] font-bold flex flex-wrap items-center justify-between gap-3">
+      <span>${esc(ui.err)}</span>
+      <button class="btn btn-red-line px-4 text-base" data-act="retry">再接続</button>
+    </div>`;
+  }
+  h += weekBar(C);
+  if (ui.loading){
+    return h + `<div class="mt-6 card tm-off p-6 text-center text-xl font-bold">読み込み中...</div></main>`;
+  }
+  if (!adm) h += filterBar();
+  if (!data.staff.length) h += emptyHTML(adm);
+  else if (!adm && ui.filter !== 'all') h += staffView(ui.filter, C);
+  else h += `<div class="hidden md:block mt-3">${matrixHTML(C)}</div><div class="md:hidden mt-3">${phoneDayHTML(C)}</div>`;
+  return h + '</main>';
+}
+
+function weekBar(C){
+  const a = C.days[0], b = C.days[6];
+  const names = ['先週','今週','来週'];
+  return `
+  <div class="grid grid-cols-3 gap-3">
+    ${[-1,0,1].map(o => `<button class="btn ${ui.offset===o?'btn-dark':'btn-white'} h-16 text-xl" data-act="week" data-v="${o}">${names[o+1]}</button>`).join('')}
+  </div>
+  <div class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+    <div class="text-lg sm:text-xl font-bold tnum">${a.m}月${a.day}日 〜 ${b.m}月${b.day}日</div>
+    ${ui.offset !== 0 ? `<button class="btn btn-blue px-4 text-lg" data-act="thisweek">今週へ戻る</button>` : ''}
+  </div>`;
+}
+
+function filterBar(){
+  const list = [{id:'all', name:'全員'}].concat(data.staff);
+  return `<div class="mt-3 flex flex-wrap gap-3">` + list.map(s =>
+    `<button class="btn ${ui.filter===s.id?'btn-dark':'btn-white'} px-6 text-xl" data-act="filter" data-id="${esc(s.id)}">${esc(s.name)}</button>`
+  ).join('') + `</div>`;
+}
+
+function emptyHTML(adm){
+  return `<div class="mt-6 card tm-off p-6 text-center text-xl font-bold">スタッフがいません${adm ? `<div><button class="btn btn-blue mt-4 px-6 text-xl" data-act="staffmgr">スタッフを追加</button></div>` : ''}</div>`;
+}
+
+/* --- iPad / wide: 7日 × 全員 --- */
+function cellHTML(sh, adm, id, key){
+  const t = sh ? tone(sh.s) : 'tm-off';
+  const inner = sh
+    ? `<span>${fmtT(sh.s)}</span><span class="dash">〜</span><span>${fmtT(sh.e)}</span>`
+    : `<span class="text-lg">休み</span>`;
+  if (adm) return `<button class="btn ${t} w-full h-[78px] flex-col gap-0 tnum text-[18px]" data-act="edit" data-id="${esc(id)}" data-date="${key}">${inner}</button>`;
+  return `<div class="chip ${t}">${inner}</div>`;
+}
+
+function matrixHTML(C){
+  const adm = C.admin;
+  let h = `<div class="grid" style="grid-template-columns:108px repeat(7,minmax(0,1fr));column-gap:2px">`;
+  h += `<div></div>`;
+  C.days.forEach(d => {
+    h += `<div class="px-[3px] pb-[3px] flex"><div class="dh ${d.isToday?'dh-today':''} ${d.isPast?'past':''}">
+      <div class="text-xl font-bold ${wdc(d)}">${d.w}</div>
+      <div class="tnum text-base font-semibold">${d.m}/${d.day}</div>
+      ${d.isToday ? '<div class="text-sm font-bold">今日</div>' : ''}
+    </div></div>`;
+  });
+  data.staff.forEach(st => {
+    const t = totals(st.id, C.days);
+    h += `<div class="py-[3px] pr-1.5 flex">` + (adm
+      ? `<div class="w-full rounded-xl bg-[#FBFAF6] border-2 border-[#D9D6CA] px-2 py-1.5 flex flex-col justify-center text-center">
+           <div class="text-xl font-bold break-all leading-tight">${esc(st.name)}</div>
+           <div class="mt-0.5 text-[15px] font-semibold text-[#6B6858] tnum leading-tight">${t.n}日出勤<br>${fmtH(t.m)}</div>
+         </div>`
+      : `<button class="btn btn-white w-full min-h-[78px] px-1 text-xl break-all" data-act="filter" data-id="${esc(st.id)}">${esc(st.name)}</button>`) + `</div>`;
+    C.days.forEach(d => {
+      h += `<div class="cw ${d.isToday?'cw-today':''} ${d.isPast?'past':''}">${cellHTML(getShift(d.key, st.id), adm, st.id, d.key)}</div>`;
+    });
+  });
+  h += `<div style="grid-column:1/-1;height:2px;background:#CFCBBD;margin:4px 0"></div>`;
+  h += `<div class="flex items-center text-base font-bold pr-1">出勤人数</div>`;
+  C.days.forEach(d => {
+    const n = data.staff.filter(s => getShift(d.key, s.id)).length;
+    h += `<div class="cw ${d.isToday?'cw-today':''} ${d.isPast?'past':''}"><div class="h-14 flex items-center justify-center text-xl font-bold tnum ${d.isToday?'text-[#1F5FA8]':''}">${n}人</div></div>`;
+  });
+  return h + `</div>`;
+}
+
+/* --- iPhone: 日付バー + その日の一覧 --- */
+function dayCard(st, sh, adm, key, C){
+  const t = adm ? totals(st.id, C.days) : null;
+  const left = `<div class="text-left min-w-0"><div class="text-[22px] font-bold break-all leading-tight">${esc(st.name)}</div>${adm ? `<div class="text-[15px] font-semibold opacity-75 tnum">今週 ${t.n}日・${fmtH(t.m)}</div>` : ''}</div>`;
+  const right = `<div class="text-right shrink-0"><div class="text-[22px] font-bold tnum">${fmtT(sh.s)}〜${fmtT(sh.e)}</div><div class="text-[15px] font-semibold opacity-75 tnum">${fmtH(sh.e - sh.s)}</div></div>`;
+  return adm
+    ? `<button class="btn ${tone(sh.s)} w-full justify-between gap-3 px-4 py-2.5 min-h-[72px]" data-act="edit" data-id="${esc(st.id)}" data-date="${key}">${left}${right}</button>`
+    : `<div class="card ${tone(sh.s)} flex items-center justify-between gap-3 px-4 py-2.5 min-h-[68px]">${left}${right}</div>`;
+}
+
+function phoneDayHTML(C){
+  const adm = C.admin;
+  let h = `<div class="grid grid-cols-7 gap-1.5">` + C.days.map(d => {
+    const sel = d.key === ui.selDate;
+    return `<button class="btn ${sel?'btn-dark':'btn-white'} ${d.isToday&&!sel?'today-btn':''} ${d.isPast&&!sel?'past':''} flex-col gap-0 h-[76px] px-0" data-act="day" data-date="${d.key}">
+      <span class="text-lg font-bold ${sel?'':wdc(d)}">${d.w}</span>
+      <span class="text-2xl font-bold tnum">${d.day}</span>
+      <span class="block w-2 h-2 rounded-full ${d.isToday ? (sel?'bg-white':'bg-[#1F5FA8]') : 'opacity-0'}"></span>
+    </button>`;
+  }).join('') + `</div>`;
+
+  const d = C.days.find(x => x.key === ui.selDate);
+  const working = [], off = [];
+  data.staff.forEach(st => { const sh = getShift(d.key, st.id); sh ? working.push({st, sh}) : off.push(st); });
+  working.sort((a,b) => a.sh.s - b.sh.s || a.sh.e - b.sh.e);
+
+  h += `<div class="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+    <div class="flex items-center gap-2">
+      <span class="text-xl font-bold tnum">${d.m}月${d.day}日（${d.w}）</span>
+      ${d.isToday ? '<span class="rounded-full bg-[#1F5FA8] text-white text-base font-bold px-3 py-0.5">今日</span>' : ''}
+    </div>
+    <div class="text-xl font-bold tnum">出勤 ${working.length}人</div>
+  </div>`;
+
+  h += `<div class="mt-3 space-y-3">`;
+  if (!working.length) h += `<div class="card tm-off p-4 text-center text-xl font-bold">この日は全員休みです</div>`;
+  working.forEach(w => { h += dayCard(w.st, w.sh, adm, d.key, C); });
+  h += `</div>`;
+
+  if (off.length && working.length){
+    if (adm){
+      h += `<div class="mt-5 text-lg font-bold text-[#6B6858]">休み</div><div class="mt-2 grid grid-cols-2 gap-3">` +
+        off.map(st => { const t = totals(st.id, C.days);
+          return `<button class="btn tm-off flex-col gap-0 min-h-[68px] px-2 py-2" data-act="edit" data-id="${esc(st.id)}" data-date="${d.key}">
+            <span class="text-xl font-bold break-all">${esc(st.name)}</span>
+            <span class="text-[15px] font-semibold tnum">${t.n}日・${fmtH(t.m)}</span></button>`; }).join('') + `</div>`;
+    } else {
+      h += `<div class="mt-4 rounded-2xl bg-[#ECEAE2] px-4 py-3 text-xl"><span class="font-bold text-[#6B6858]">休み</span>　${off.map(s => esc(s.name)).join('・')}</div>`;
+    }
+  } else if (adm && off.length){
+    h += `<div class="mt-5 text-lg font-bold text-[#6B6858]">休み</div><div class="mt-2 grid grid-cols-2 gap-3">` +
+      off.map(st => { const t = totals(st.id, C.days);
+        return `<button class="btn tm-off flex-col gap-0 min-h-[68px] px-2 py-2" data-act="edit" data-id="${esc(st.id)}" data-date="${d.key}">
+          <span class="text-xl font-bold break-all">${esc(st.name)}</span>
+          <span class="text-[15px] font-semibold tnum">${t.n}日・${fmtH(t.m)}</span></button>`; }).join('') + `</div>`;
+  }
+  return h;
+}
+
+/* --- 個人表示 --- */
+function staffView(id, C){
+  const st = data.staff.find(s => s.id === id);
+  const t = totals(id, C.days);
+  const label = ['先週','今週','来週'][ui.offset + 1];
+  let h = `<div class="mx-auto max-w-2xl mt-4">`;
+  const td = C.days.find(d => d.isToday);
+  if (td){
+    const sh = getShift(td.key, id);
+    h += `<div class="card ${sh ? tone(sh.s) : 'tm-off'} p-5 text-center">
+      <div class="text-lg sm:text-xl font-bold">${esc(st.name)}さん　今日 ${td.m}月${td.day}日（${td.w}）</div>
+      ${sh
+        ? `<div class="mt-2 text-4xl sm:text-5xl font-bold tnum">${fmtT(sh.s)}<span class="mx-1.5 text-2xl sm:text-3xl">〜</span>${fmtT(sh.e)}</div>
+           <div class="mt-1 text-xl font-bold tnum">${fmtH(sh.e - sh.s)}</div>`
+        : `<div class="mt-2 text-5xl font-bold">休み</div>`}
+    </div>`;
+  }
+  h += `<div class="mt-5 mb-2 flex flex-wrap items-center justify-between gap-x-3 text-lg sm:text-xl font-bold">
+    <span>${label}の出勤　<span class="tnum">${t.n}日</span></span><span class="tnum">合計 ${fmtH(t.m)}</span></div>`;
+  h += `<div class="space-y-2">` + C.days.map(d => {
+    const sh = getShift(d.key, id);
+    return `<div class="flex items-center gap-3 rounded-2xl px-3 py-2 ${d.isToday?'bg-[#D5E5F6] ring-2 ring-[#1F5FA8]':''} ${d.isPast?'past':''}">
+      <div class="w-16 shrink-0 text-center leading-tight"><div class="text-xl font-bold ${wdc(d)}">${d.w}</div><div class="tnum text-base font-semibold">${d.m}/${d.day}</div></div>
+      <div class="flex-1 card ${sh?tone(sh.s):'tm-off'} flex items-center justify-center h-[60px] ${sh?'text-2xl':'text-xl'} font-bold tnum">${sh ? `${fmtT(sh.s)} 〜 ${fmtT(sh.e)}` : '休み'}</div>
+      <div class="w-[76px] shrink-0 text-right tnum text-lg font-bold">${sh ? fmtH(sh.e - sh.s) : ''}</div>
+    </div>`;
+  }).join('') + `</div></div>`;
+  return h;
+}
+
+/* --- PIN --- */
+function pinHTML(){
+  const dots = [0,1,2,3].map(i => `<span class="w-5 h-5 rounded-full border-2 border-[#2B2A26] ${i < ui.pin.length ? 'bg-[#2B2A26]' : 'bg-white'}"></span>`).join('');
+  const key = n => `<button class="btn btn-white h-[68px] text-3xl tnum" data-act="pinkey" data-k="${n}">${n}</button>`;
+  return `<main class="mx-auto max-w-sm px-4 pt-6 pb-10">
+    <h2 class="text-center text-2xl font-bold">管理者ログイン</h2>
+    <p class="text-center mt-1 text-lg">暗証番号（4けた）を入力してください</p>
+    <div class="mt-4 flex justify-center gap-4 ${ui.pinErr ? 'shake' : ''}">${dots}</div>
+    <div class="h-8 mt-2 text-center text-lg font-bold text-[#B3402F]">${ui.pinErr ? '暗証番号が違います' : ''}</div>
+    <div class="mt-1 grid grid-cols-3 gap-3">
+      ${[1,2,3,4,5,6,7,8,9].map(key).join('')}
+      <div></div>${key(0)}
+      <button class="btn btn-white h-[68px] text-lg" data-act="pindel" aria-label="消す">${I.back}</button>
+    </div>
+    <button class="btn btn-white w-full h-16 mt-5 text-xl" data-act="pincancel">キャンセル</button>
+  </main>`;
+}
+function pinPress(k){
+  if (ui.pin.length >= 4 || ui.pinErr) return;
+  ui.pin += k; render();
+  if (ui.pin.length === 4){
+    if (ui.pin === PIN){
+      setTimeout(() => { ui.mode = 'admin'; ui.pin = ''; ui.selDate = null; render(); }, 150);
+    } else {
+      ui.pinErr = true; render();
+      setTimeout(() => { ui.pin = ''; ui.pinErr = false; if (ui.mode === 'pin') render(); }, 800);
+    }
+  }
+}
+function pinDel(){ if (ui.pinErr) return; ui.pin = ui.pin.slice(0,-1); render(); }
+
+/* ---------- modals ---------- */
+function stepper(label, f, val, minDis, maxDis){
+  return `<div class="mt-4">
+    <div class="text-xl font-bold mb-1">${label}</div>
+    <div class="flex items-center gap-3">
+      <button class="btn btn-white shrink-0 px-0" style="width:76px;height:76px" data-act="step" data-f="${f}" data-d="-30" ${minDis?'disabled':''} aria-label="30分前へ">${I.minus}</button>
+      <div class="flex-1 text-center text-[44px] sm:text-5xl font-bold tnum leading-none">${fmtT(val)}</div>
+      <button class="btn btn-white shrink-0 px-0" style="width:76px;height:76px" data-act="step" data-f="${f}" data-d="30" ${maxDis?'disabled':''} aria-label="30分後へ">${I.plus}</button>
+    </div>
+  </div>`;
+}
+
+function editModal(){
+  const e = ui.edit, st = data.staff.find(s => s.id === e.id);
+  if (!st){ ui.edit = null; return ''; }
+  const dt = parseKey(e.date), w = WD[(dt.getDay()+6)%7];
+  return `<div class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/45" data-act="backdrop">
+    <div class="w-full max-w-md bg-[#FBFAF6] rounded-t-3xl md:rounded-3xl border-2 border-[#2B2A26] px-4 pt-4" style="padding-bottom:max(1rem,env(safe-area-inset-bottom));max-height:100dvh;overflow-y:auto" role="dialog" aria-modal="true">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0"><div class="text-2xl font-bold break-all">${esc(st.name)}さん</div><div class="text-xl font-semibold tnum">${dt.getMonth()+1}月${dt.getDate()}日（${w}）</div></div>
+        <button class="btn btn-white px-0 shrink-0" style="width:56px" data-act="close" ${ui.saving?'disabled':''} aria-label="閉じる">${I.x}</button>
+      </div>
+      ${e.hint ? '<div class="mt-1 text-base font-semibold text-[#6B6858]">いつもの時間を入れています</div>' : ''}
+      ${stepper('開始時間','s', e.s, e.s <= 0 || ui.saving, e.s >= 1410 || ui.saving)}
+      ${stepper('終了時間','e', e.e, e.e <= e.s + 30 || ui.saving, e.e >= 1440 || ui.saving)}
+      <div class="mt-4 card ${tone(e.s)} text-center py-3 text-2xl font-bold tnum">勤務時間　${fmtH(e.e - e.s)}</div>
+      ${ui.editErr ? `<div class="mt-3 text-base font-bold text-[#B3402F] text-center">${esc(ui.editErr)}</div>` : ''}
+      <div class="mt-4 grid grid-cols-2 gap-3">
+        <button class="btn btn-white h-16 text-xl" data-act="rest" ${ui.saving?'disabled':''}>休みにする</button>
+        <button class="btn btn-blue h-16 text-xl" data-act="save" ${ui.saving?'disabled':''}>${ui.saving ? '保存中...' : '保存する'}</button>
+      </div>
+    </div></div>`;
+}
+
+function staffModal(){
+  const rows = data.staff.length ? data.staff.map(s => `
+    <div class="flex items-center gap-3">
+      <div class="flex-1 min-w-0 text-2xl font-bold break-all">${esc(s.name)}</div>
+      <button class="btn btn-red-line px-4 text-lg" data-act="delask" data-id="${esc(s.id)}" ${ui.saving?'disabled':''}>削除</button>
+    </div>`).join('') : `<div class="text-center text-lg font-bold text-[#6B6858] py-4">スタッフがいません</div>`;
+  return `<div class="fixed inset-0 z-50 flex items-start md:items-center justify-center bg-black/45 px-3" data-act="backdrop" style="padding-top:max(0.75rem,env(safe-area-inset-top))">
+    <div class="w-full max-w-md bg-[#FBFAF6] rounded-3xl border-2 border-[#2B2A26] p-4" role="dialog" aria-modal="true">
+      <div class="flex items-center justify-between gap-3">
+        <div class="text-2xl font-bold">スタッフ管理</div>
+        <button class="btn btn-white px-0" style="width:56px" data-act="close" ${ui.saving?'disabled':''} aria-label="閉じる">${I.x}</button>
+      </div>
+      <div class="mt-3 space-y-2 overflow-y-auto" style="max-height:36dvh">${rows}</div>
+      <div class="mt-4 pt-4 border-t-2 border-[#D9D6CA]">
+        <div class="text-lg font-bold mb-1">新しいスタッフ</div>
+        <div class="flex items-center gap-3">
+          <input id="newName" type="text" maxlength="8" autocomplete="off" enterkeyhint="done" placeholder="名前（8文字まで）" value="${esc(ui.staffDraft)}"
+            class="flex-1 min-w-0 h-[60px] rounded-xl border-2 border-[#2B2A26] bg-white px-4 text-xl outline-none focus:border-[#1F5FA8]" style="font-size:20px" ${ui.saving?'disabled':''}>
+          <button class="btn btn-blue h-[60px] px-5 text-xl" data-act="addstaff" ${ui.saving?'disabled':''}>${ui.saving ? '追加中...' : '追加'}</button>
+        </div>
+        ${ui.staffErr ? `<div class="mt-2 text-base font-bold text-[#B3402F]">${esc(ui.staffErr)}</div>` : ''}
+      </div>
+    </div></div>`;
+}
+
+function confirmModal(){
+  const st = data.staff.find(s => s.id === ui.confirm);
+  if (!st){ ui.confirm = null; return ''; }
+  return `<div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 px-4" data-act="backdrop">
+    <div class="w-full max-w-sm bg-[#FBFAF6] rounded-3xl border-2 border-[#2B2A26] p-5" role="alertdialog" aria-modal="true">
+      <div class="text-2xl font-bold text-center break-all">${esc(st.name)}さんを<br>削除しますか？</div>
+      <div class="mt-2 text-lg text-center text-[#6B6858]">このスタッフのシフトもすべて消えます。</div>
+      ${ui.confirmErr ? `<div class="mt-3 text-base font-bold text-[#B3402F] text-center">${esc(ui.confirmErr)}</div>` : ''}
+      <div class="mt-5 grid grid-cols-2 gap-3">
+        <button class="btn btn-white h-16 text-xl" data-act="delno" ${ui.saving?'disabled':''}>やめる</button>
+        <button class="btn btn-red h-16 text-xl" data-act="delyes" ${ui.saving?'disabled':''}>${ui.saving ? '削除中...' : '削除する'}</button>
+      </div>
+    </div></div>`;
+}
+
+function renderModal(){
+  const prevInp = document.getElementById('newName');
+  const wasFocused = prevInp && document.activeElement === prevInp;
+  if (prevInp && ui.staffModal) ui.staffDraft = prevInp.value;
+
+  let h = '';
+  if (ui.edit) h += editModal();
+  if (ui.staffModal) h += staffModal();
+  if (ui.confirm) h += confirmModal();
+  modal.innerHTML = h;
+  document.body.style.overflow = h ? 'hidden' : '';
+
+  if (wasFocused && ui.staffModal){
+    const nextInp = document.getElementById('newName');
+    if (nextInp && !nextInp.disabled){
+      nextInp.focus();
+      const len = nextInp.value.length;
+      nextInp.setSelectionRange(len, len);
+    }
+  }
+}
+function closeTop(){
+  if (ui.saving) return;
+  if (ui.confirm){ ui.confirm = null; ui.confirmErr = ''; }
+  else { ui.edit = null; ui.editErr = ''; ui.staffModal = false; ui.staffErr = ''; ui.staffDraft = ''; }
+  renderModal();
+}
+
+/* ---------- actions ---------- */
+async function saveShift(e){
+  if (ui.saving) return;
+  ui.saving = true; ui.editErr = ''; renderModal();
+  try{
+    await setDoc(doc(db, 'shifts', `${e.date}_${e.id}`), {
+      date: e.date,
+      staffId: e.id,
+      s: e.s,
+      e: e.e
+    });
+    ui.edit = null;
+  }catch(err){
+    console.error('Save shift error:', err);
+    ui.editErr = '保存に失敗しました（Firestore設定・権限を確認してください）';
+  }finally{
+    ui.saving = false;
+    render();
+  }
+}
+
+async function clearShift(e){
+  if (ui.saving) return;
+  ui.saving = true; ui.editErr = ''; renderModal();
+  try{
+    await deleteDoc(doc(db, 'shifts', `${e.date}_${e.id}`));
+    ui.edit = null;
+  }catch(err){
+    console.error('Delete shift error:', err);
+    ui.editErr = '更新に失敗しました（Firestore設定・権限を確認してください）';
+  }finally{
+    ui.saving = false;
+    render();
+  }
+}
+
+async function addStaff(){
+  if (ui.saving) return;
+  const inp = document.getElementById('newName');
+  const raw = (inp && inp.value) || ui.staffDraft || '';
+  const name = raw.trim().replace(/\s+/g,' ').slice(0,8);
+  if (!name){ ui.staffErr = '名前を入力してください'; renderModal(); return; }
+  const id = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2,5);
+  const maxOrder = data.staff.reduce((m, s) => Math.max(m, Number(s.order) || 0), 0);
+  ui.saving = true; ui.staffDraft = name; ui.staffErr = ''; renderModal();
+  try{
+    await setDoc(doc(db, 'staff', id), { name, order: Math.max(Date.now(), maxOrder + 1) });
+    ui.staffDraft = '';
+  }catch(err){
+    console.error('Add staff error:', err);
+    ui.staffErr = '追加に失敗しました（Firestore設定・権限を確認してください）';
+  }finally{
+    ui.saving = false;
+    render();
+  }
+}
+
+async function removeStaff(id){
+  if (ui.saving) return;
+  ui.saving = true; ui.confirmErr = ''; renderModal();
+  try{
+    const q = query(collection(db, 'shifts'), where('staffId', '==', id));
+    const snap = await getDocs(q);
+    const refs = snap.docs.map(d => d.ref);
+    refs.push(doc(db, 'staff', id));
+    for (let i = 0; i < refs.length; i += 450){
+      const batch = writeBatch(db);
+      refs.slice(i, i + 450).forEach(r => batch.delete(r));
+      await batch.commit();
+    }
+    if (ui.filter === id) ui.filter = 'all';
+    ui.confirm = null;
+  }catch(err){
+    console.error('Remove staff error:', err);
+    ui.confirmErr = '削除に失敗しました（Firestore設定・権限を確認してください）';
+  }finally{
+    ui.saving = false;
+    render();
+  }
+}
+
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act]');
+  if (!el) return;
+  const a = el.dataset.act;
+  if (a === 'backdrop'){ if (ev.target === el) closeTop(); return; }
+  switch (a){
+    case 'admin':
+      if (ui.saving) break;
+      if (ui.mode === 'view'){ ui.mode = 'pin'; ui.pin = ''; ui.pinErr = false; }
+      else { ui.mode = 'view'; ui.pin = ''; ui.edit = null; ui.editErr = ''; ui.staffModal = false; ui.staffErr = ''; ui.staffDraft = ''; ui.confirm = null; ui.confirmErr = ''; }
+      ui.selDate = null; render(); break;
+    case 'staffmgr': ui.staffModal = true; ui.staffErr = ''; ui.staffDraft = ''; renderModal(); break;
+    case 'week': ui.offset = +el.dataset.v; ui.selDate = null; render(); break;
+    case 'thisweek': ui.offset = 0; ui.selDate = null; render(); break;
+    case 'filter': ui.filter = el.dataset.id; render(); break;
+    case 'day': ui.selDate = el.dataset.date; render(); break;
+    case 'pinkey': pinPress(el.dataset.k); break;
+    case 'pindel': pinDel(); break;
+    case 'pincancel': ui.mode = 'view'; ui.pin = ''; ui.pinErr = false; render(); break;
+    case 'retry': ui.err = ''; ui.loading = true; render(); startSync(); break;
+    case 'edit': {
+      const id = el.dataset.id, date = el.dataset.date, sh = getShift(date, id);
+      ui.editErr = '';
+      if (sh) ui.edit = {id, date, s:sh.s, e:sh.e, hint:false};
+      else { const u = usual(id, date); ui.edit = {id, date, s:u.s, e:u.e, hint:true}; }
+      renderModal(); break;
+    }
+    case 'step': {
+      if (ui.saving) break;
+      const e = ui.edit, d = +el.dataset.d;
+      if (el.dataset.f === 's'){
+        e.s = Math.min(1410, Math.max(0, e.s + d));
+        if (e.s >= e.e) e.e = Math.min(1440, e.s + 30);
+      } else {
+        e.e = Math.min(1440, Math.max(e.s + 30, e.e + d));
+      }
+      e.hint = false; ui.editErr = ''; renderModal(); break;
+    }
+    case 'save': saveShift(ui.edit); break;
+    case 'rest': clearShift(ui.edit); break;
+    case 'close': closeTop(); break;
+    case 'addstaff': addStaff(); break;
+    case 'delask': ui.confirm = el.dataset.id; ui.confirmErr = ''; renderModal(); break;
+    case 'delno': if (!ui.saving){ ui.confirm = null; ui.confirmErr = ''; renderModal(); } break;
+    case 'delyes': removeStaff(ui.confirm); break;
+  }
+});
+
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape'){
+    if (ui.confirm || ui.edit || ui.staffModal) closeTop();
+    else if (ui.mode === 'pin'){ ui.mode = 'view'; ui.pin = ''; render(); }
+    return;
+  }
+  if (ev.key === 'Enter' && ev.target && ev.target.id === 'newName'){ ev.preventDefault(); addStaff(); return; }
+  if (ui.mode === 'pin'){
+    if (/^[0-9]$/.test(ev.key)) pinPress(ev.key);
+    else if (ev.key === 'Backspace') pinDel();
+  }
+});
+
+// iOS で :active を効かせる
+document.addEventListener('touchstart', () => {}, {passive:true});
+
+// 日付が変わったら更新
+function checkDay(){
+  const t = ymd(new Date());
+  if (t !== lastDay){
+    lastDay = t;
+    ui.selDate = null;
+    subscribeShifts();
+    render();
+  }
+}
+setInterval(checkDay, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDay(); });
+
+render();
+startSync();
+</script>
+</body>
+</html>
