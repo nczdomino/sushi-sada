@@ -18,13 +18,47 @@
 <style>
   html{-webkit-text-size-adjust:100%;touch-action:manipulation}
   *{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-  /* モード別の配色：閲覧＝紙色＋墨色 / 管理者＝若草色＋深緑 */
-  :root{--page:#F4F3EE;--head:#FBFAF6;--headbd:#D9D6CA;--headtx:#1F1E1A;--sel:#2B2A26;--selbd:#000;--band-bg:#2B2A26;--band-tx:#fff}
-  body.admin{--page:#E6EEDF;--head:#2E5E3E;--headbd:#1E4129;--headtx:#fff;--sel:#2E6B43;--selbd:#1B4429;--band-bg:#CFE3C8;--band-tx:#1E4129}
-  .app-head{background:var(--head);border-bottom:3px solid var(--headbd);color:var(--headtx)}
-  .mode-band{background:var(--band-bg);color:var(--band-tx)}
+  /* モード別の配色：昼（紙色＋墨色 / 若草色＋深緑）と夜（夜空＋行灯色） */
+  :root{
+    --page:#F4F3EE;--ink:#1F1E1A;--muted:#6B6858;
+    --surface:#FBFAF6;--surface2:#ECEAE2;--blank:rgba(234,231,220,.55);
+    --bd-soft:#D9D6CA;--bd-mid:#CFCBBD;--bd-strong:#2B2A26;
+    --head:#FBFAF6;--headbd:#D9D6CA;--headtx:#1F1E1A;
+    --sel:#2B2A26;--selbd:#000;--seltx:#fff;
+    --band-bg:#2B2A26;--band-tx:#fff;
+    --today-bg:#D5E5F6;--today-cell:#EBF3FC;--today-tx:#1F5FA8;
+    --hol-bg:#FFF7F6;--hol-bd:#DF9B92;--hol-tx:#C0392B;--sat-tx:#2F6DB5;
+    --err-tx:#B3402F;--inp-bg:#fff;
+    --sky-bg:linear-gradient(180deg,#FFF3D1 0%,#FBFAF6 100%);
+  }
+  body.admin{
+    --page:#E6EEDF;--head:#2E5E3E;--headbd:#1E4129;--headtx:#fff;
+    --sel:#2E6B43;--selbd:#1B4429;--seltx:#fff;--band-bg:#CFE3C8;--band-tx:#1E4129;
+    --sky-bg:linear-gradient(180deg,#234D32 0%,#2E5E3E 100%);
+  }
+  body.night{
+    --page:#141824;--ink:#F2EFE6;--muted:#99A5C2;
+    --surface:#1D2333;--surface2:#252C40;--blank:rgba(36,43,64,.55);
+    --bd-soft:#323B54;--bd-mid:#3D4763;--bd-strong:#5A688C;
+    --head:#181F30;--headbd:#2B3550;--headtx:#F5F1E6;
+    --sel:#F2EFE6;--selbd:#A9A393;--seltx:#141824;
+    --band-bg:#252E45;--band-tx:#F2EFE6;
+    --today-bg:#1D3554;--today-cell:#1A2F4A;--today-tx:#7DB8FF;
+    --hol-bg:#331D22;--hol-bd:#8C454B;--hol-tx:#FF8580;--sat-tx:#7AB4FF;
+    --err-tx:#FF8B80;--inp-bg:#151A26;
+    --sky-bg:linear-gradient(180deg,#0B101D 0%,#181F30 100%);
+  }
+  body.night.admin{
+    --page:#122019;--head:#1D442C;--headbd:#122B1C;--headtx:#F2EFE6;
+    --sel:#3D8B5B;--selbd:#235437;--seltx:#fff;--band-bg:#183523;--band-tx:#CDE6D4;
+    --sky-bg:linear-gradient(180deg,#11291B 0%,#1D442C 100%);
+  }
+
+  .app-head{background:var(--sky-bg);border-bottom:3px solid var(--headbd);color:var(--headtx);transition:background .45s,border-color .35s,color .35s}
+  .mode-band{background:var(--band-bg);color:var(--band-tx);transition:background .35s,color .35s}
   body{
-    margin:0;background:var(--page);color:#1F1E1A;font-size:18px;transition:background .2s;
+    margin:0;background:var(--page);color:var(--ink);font-size:18px;
+    transition:background .45s ease,color .35s ease;
     font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic","Meiryo",system-ui,sans-serif;
   }
   .tnum{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
@@ -35,29 +69,63 @@
   .tm-p{--bg:#E4D9F4;--bd:#9279C4;--tx:#3F2775}
   .tm-split{--bg:#DCF0E8;--bd:#3C896D;--tx:#144A37}
   .tm-off{--bg:#ECEAE2;--bd:#B5B2A5;--tx:#7A776C}
+  body.night .tm-y{--bg:#3B3116;--bd:#B58E2B;--tx:#FFE699}
+  body.night .tm-b{--bg:#182D47;--bd:#4B84C4;--tx:#B3D8FF}
+  body.night .tm-p{--bg:#2B2042;--bd:#8668C4;--tx:#DFD1FF}
+  body.night .tm-split{--bg:#143328;--bd:#3E9B79;--tx:#A3EDD1}
+  body.night .tm-off{--bg:#1E2434;--bd:#3A435C;--tx:#8E99B5}
 
-  /* 立体ボタン */
+  /* テーマ連動サーフェス */
+  .surface{background:var(--surface);border-color:var(--bd-soft)}
+  .surface-strong{background:var(--surface);border-color:var(--bd-strong)}
+  .surface2{background:var(--surface2)}
+  .blank-cell{background:var(--blank)}
+  .muted-tx{color:var(--muted)}
+  .err-tx{color:var(--err-tx)}
+  .hol-tx{color:var(--hol-tx)}
+  .sat-tx{color:var(--sat-tx)}
+  .today-tx{color:var(--today-tx)}
+  .hol-row{background:var(--hol-bg)}
+  .today-row{background:var(--today-bg)}
+  .inp{background:var(--inp-bg);border-color:var(--bd-strong);color:var(--ink)}
+  .inp:focus{border-color:#4A8FE2}
+  .sep-line{background:var(--bd-mid)}
+  .desk-default{border-color:var(--bd-soft);background:var(--surface)}
+  .desk-default:hover{border-color:var(--muted)}
+  .desk-today{border-color:#2F74C9;background:var(--today-cell)}
+  .desk-hol{border-color:var(--hol-bd);background:var(--hol-bg)}
+  .desk-hol:hover{border-color:var(--hol-tx)}
+  .desk-sel{border-color:var(--bd-strong);background:var(--surface);box-shadow:0 0 0 2px var(--bd-strong)}
+  .desk-sel-hol{border-color:var(--hol-tx);background:var(--surface);box-shadow:0 0 0 2px var(--hol-tx)}
+
+  /* 立体ボタン・アニメバウンス */
   .btn{
     box-sizing:border-box;min-height:56px;
-    border:2px solid var(--bd,#2B2A26);border-bottom-width:6px;border-radius:14px;
-    background:var(--bg,#fff);color:var(--tx,#1F1E1A);
+    border:2px solid var(--bd,var(--bd-strong));border-bottom-width:6px;border-radius:14px;
+    background:var(--bg,#fff);color:var(--tx,var(--ink));
     font-weight:700;font-family:inherit;font-size:inherit;line-height:1.25;
     display:inline-flex;align-items:center;justify-content:center;gap:8px;
     cursor:pointer;user-select:none;-webkit-user-select:none;
-    transition:transform .06s,border-bottom-width .06s;
+    transition:transform .16s cubic-bezier(.34,1.56,.64,1),border-bottom-width .08s,background-color .25s,border-color .25s,color .25s;
   }
-  .btn:active{transform:translateY(3px);border-bottom-width:3px}
+  .btn:active{transform:translateY(3px) scale(.97);border-bottom-width:3px;transition-duration:.05s}
   .btn-sm{min-height:42px;border-bottom-width:4px;border-radius:12px}
-  .btn-sm:active{transform:translateY(2px);border-bottom-width:2px}
+  .btn-sm:active{transform:translateY(2px) scale(.97);border-bottom-width:2px}
   .btn[disabled]{opacity:.3;pointer-events:none}
   .btn-white{--bg:#fff;--bd:#2B2A26;--tx:#1F1E1A}
-  .btn-dark{--bg:var(--sel);--bd:var(--selbd);--tx:#fff}
+  body.night .btn-white{--bg:#1E2536;--bd:#475373;--tx:#F2EFE6}
+  .btn-dark{--bg:var(--sel);--bd:var(--selbd);--tx:var(--seltx)}
   .btn-blue{--bg:#1F5FA8;--bd:#123E72;--tx:#fff}
+  body.night .btn-blue{--bg:#2A6BB8;--bd:#19447A;--tx:#fff}
   .btn-red{--bg:#B3402F;--bd:#7A2518;--tx:#fff}
+  body.night .btn-red{--bg:#B84435;--bd:#7A271D;--tx:#fff}
   .btn-red-line{--bg:#fff;--bd:#B3402F;--tx:#B3402F}
+  body.night .btn-red-line{--bg:#1E2536;--bd:#D45D4E;--tx:#FF8F82}
   .today-btn{--bd:#1F5FA8}
+  body.night .today-btn{--bd:#5B9DF0}
 
-  .card{background:var(--bg);border:2px solid var(--bd);color:var(--tx);border-radius:14px}
+  .card{background:var(--bg);border:2px solid var(--bd);color:var(--tx);border-radius:14px;transition:transform .16s cubic-bezier(.34,1.56,.64,1),background-color .25s,border-color .25s,color .25s}
+  button.card:active,button.desk-cell:active{transform:scale(.96);transition-duration:.06s}
   .chip{
     display:flex;flex-direction:column;align-items:center;justify-content:center;
     height:78px;border-radius:12px;background:var(--bg);border:2px solid var(--bd);color:var(--tx);
@@ -67,21 +135,65 @@
 
   .dh{
     flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
-    min-height:64px;border-radius:12px;background:#FBFAF6;border:2px solid #D9D6CA;line-height:1.2;
+    min-height:64px;border-radius:12px;background:var(--surface);border:2px solid var(--bd-soft);line-height:1.2;
   }
   .dh-today{background:#1F5FA8;border-color:#123E72}
+  body.night .dh-today{background:#255EA8;border-color:#163E73}
   .dh-today div{color:#fff!important}
   .cw{padding:3px}
-  .cw-today{background:#D5E5F6}
+  .cw-today{background:var(--today-bg)}
   .past{opacity:.5}
 
   .shake{animation:shake .35s}
   @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+
+  /* 昼・夜の空アニメーション */
+  .sky-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+  .sky-ambient{position:fixed;top:0;left:0;right:0;height:210px;pointer-events:none;z-index:0;overflow:hidden;transition:opacity .45s}
+  .sun-rays{transform-origin:16px 16px;animation:sunSpin 20s linear infinite}
+  .sun-core{transform-origin:16px 16px;animation:sunPulse 3.4s ease-in-out infinite}
+  .moon-float{transform-origin:16px 16px;animation:moonFloat 4.2s ease-in-out infinite}
+  .cloud-a{animation:cloudDrift 28s linear infinite}
+  .cloud-b{animation:cloudDrift 42s linear -14s infinite}
+  .star-tw{animation:starTwinkle var(--d,2.8s) ease-in-out var(--dl,0s) infinite}
+  .shoot-star{animation:shootStar 11s ease-in 2s infinite;opacity:0}
+  @keyframes sunSpin{to{transform:rotate(360deg)}}
+  @keyframes sunPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+  @keyframes moonFloat{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-1.8px) rotate(4deg)}}
+  @keyframes cloudDrift{0%{transform:translateX(-18%)}100%{transform:translateX(118%)}}
+  @keyframes starTwinkle{0%,100%{opacity:.22;transform:scale(.75)}50%{opacity:1;transform:scale(1.18)}}
+  @keyframes shootStar{0%,86%{opacity:0;transform:translate3d(-30px,-16px,0)}89%{opacity:.95}96%{opacity:0;transform:translate3d(210px,54px,0)}100%{opacity:0}}
+
+  /* 画面切替＆モーダル＆タップバースト */
+  .anim-enter{animation:viewEnter .2s cubic-bezier(.22,1,.36,1) both}
+  .anim-pop{animation:popUp .22s cubic-bezier(.34,1.56,.64,1) both}
+  .modal-pop{animation:sheetUp .24s cubic-bezier(.22,1,.36,1) both}
+  @media (min-width:768px){.modal-pop{animation:modalZoom .2s cubic-bezier(.34,1.56,.64,1) both}}
+  @keyframes viewEnter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes popUp{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+  @keyframes sheetUp{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes modalZoom{from{opacity:0;transform:scale(.94) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}
+
+  #fx{position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:hidden}
+  .fx-ring{position:fixed;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:999px;border:2.5px solid var(--c,#F59E0B);animation:fxRing .4s cubic-bezier(.16,1,.3,1) forwards}
+  .fx-spark{position:fixed;width:14px;height:14px;margin:-7px 0 0 -7px;color:var(--c,#F59E0B);animation:fxSpark .44s cubic-bezier(.16,1,.3,1) forwards}
+  @keyframes fxRing{0%{opacity:.85;transform:scale(.35)}100%{opacity:0;transform:scale(2.1)}}
+  @keyframes fxSpark{0%{opacity:1;transform:translate3d(0,0,0) scale(.55) rotate(0deg)}70%{opacity:.95}100%{opacity:0;transform:translate3d(var(--tx,24px),var(--ty,-24px),0) scale(.95) rotate(var(--rot,90deg))}}
+
+  @media (prefers-reduced-motion:reduce){
+    .sun-rays,.sun-core,.moon-float,.cloud-a,.cloud-b,.star-tw,.shoot-star,.anim-enter,.anim-pop,.modal-pop,.fx-ring,.fx-spark{animation:none!important}
+  }
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="skyAmbient" class="sky-ambient" aria-hidden="true"></div>
+<header id="hdr" class="app-head sticky top-0 z-30 relative overflow-hidden" style="padding-top:env(safe-area-inset-top)">
+  <div id="skyLayer" class="sky-layer" aria-hidden="true"></div>
+  <div id="hdrInner" class="relative z-10"></div>
+</header>
+<div id="app" class="relative z-10"></div>
 <div id="modal"></div>
+<div id="fx" aria-hidden="true"></div>
 <noscript>JavaScriptを有効にしてください。</noscript>
 
 <script type="module">
@@ -154,7 +266,7 @@ const SEASONAL_JP = {
   '08-15': 'お盆'
 };
 const holidayOf = k => holidays[k] || SEASONAL_JP[k.slice(5)] || '';
-const wdc = d => (d.i === 6 || holidayOf(d.key)) ? 'text-[#C0392B]' : d.i === 5 ? 'text-[#2F6DB5]' : '';
+const wdc = d => (d.i === 6 || holidayOf(d.key)) ? 'hol-tx' : d.i === 5 ? 'sat-tx' : '';
 const holPill = (k, cls='text-sm px-2.5 py-0.5') => {
   const h = holidayOf(k);
   return h ? `<span class="rounded-full bg-[#C0392B] text-white font-bold ${cls}">${esc(h)}</span>` : '';
@@ -269,11 +381,148 @@ const ui = {
   edit: null, editErr: '',
   staffModal: false, staffErr: '', staffDraft: '',
   confirm: null, confirmErr: '',
-  loading: true, saving: false, err: '', notice: ''
+  loading: true, saving: false, err: '', notice: '',
+  themeOverride: null      // null(自動: 6-17時昼/17-6時夜) | 'day' | 'night'
 };
 const app = document.getElementById('app');
 const modal = document.getElementById('modal');
+const hdrInner = document.getElementById('hdrInner');
+const skyLayer = document.getElementById('skyLayer');
+const skyAmbient = document.getElementById('skyAmbient');
+const fxLayer = document.getElementById('fx');
 let lastDay = ymd(new Date());
+let lastNight = null;
+let lastSkyKey = '';
+let lastHdrKey = '';
+let lastViewKey = '';
+let lastSelDate = null;
+let lastModalKey = '';
+
+const isNightHour = (d = new Date()) => d.getHours() >= 17 || d.getHours() < 6;
+const isNight = () => ui.themeOverride === 'night' ? true : (ui.themeOverride === 'day' ? false : isNightHour());
+
+function skyIconSVG(night){
+  if (night){
+    return `<svg class="w-7 h-7" viewBox="0 0 32 32" aria-hidden="true">
+      <defs><radialGradient id="moonG" cx="40%" cy="35%" r="65%"><stop offset="0%" stop-color="#FFF7C2"/><stop offset="100%" stop-color="#F6C945"/></radialGradient></defs>
+      <g class="moon-float">
+        <path d="M21.5 21.8A9.5 9.5 0 0 1 11.2 6.4a9.2 9.2 0 1 0 13.7 12.1 8.8 8.8 0 0 1-3.4 3.3z" fill="url(#moonG)" stroke="#FFE885" stroke-width=".8"/>
+      </g>
+      <path class="star-tw" style="--d:2.1s;--dl:.1s" d="M23.5 6.5l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8z" fill="#FFE680"/>
+      <circle class="star-tw" style="--d:2.9s;--dl:1.1s" cx="26.5" cy="15.5" r="1.3" fill="#B8DCFF"/>
+    </svg>`;
+  }
+  return `<svg class="w-7 h-7" viewBox="0 0 32 32" aria-hidden="true">
+    <defs><radialGradient id="sunG" cx="40%" cy="35%" r="65%"><stop offset="0%" stop-color="#FFF4A8"/><stop offset="60%" stop-color="#FFB800"/><stop offset="100%" stop-color="#F27D16"/></radialGradient></defs>
+    <g class="sun-rays" stroke="#F59E0B" stroke-width="2.1" stroke-linecap="round">
+      <line x1="16" y1="2.2" x2="16" y2="5.2"/><line x1="16" y1="26.8" x2="16" y2="29.8"/>
+      <line x1="2.2" y1="16" x2="5.2" y2="16"/><line x1="26.8" y1="16" x2="29.8" y2="16"/>
+      <line x1="6.2" y1="6.2" x2="8.4" y2="8.4"/><line x1="23.6" y1="23.6" x2="25.8" y2="25.8"/>
+      <line x1="25.8" y1="6.2" x2="23.6" y2="8.4"/><line x1="8.4" y1="23.6" x2="6.2" y2="25.8"/>
+    </g>
+    <g class="sun-core">
+      <circle cx="16" cy="16" r="7.5" fill="url(#sunG)" stroke="#D97706" stroke-width="1.2"/>
+      <path d="M12.6 12.8a4.5 4.5 0 0 1 5.2-.8" fill="none" stroke="#FFFBEB" stroke-width="1.6" stroke-linecap="round" opacity=".85"/>
+    </g>
+  </svg>`;
+}
+
+function skyLayerHTML(night, adm){
+  if (night){
+    const stars = [
+      [7,20,6,2.4,0],[16,66,4,3.1,.8],[27,26,5,2.7,1.4],[38,72,4,3.4,.3],
+      [48,18,7,2.3,1.1],[59,62,4,2.9,1.8],[68,24,6,3.2,.5],[79,68,5,2.5,1.2],
+      [88,20,7,2.2,.2],[94,58,4,3.0,.9]
+    ].map(([x,y,sz,d,dl], idx) =>
+      idx % 2 === 0
+        ? `<svg class="star-tw" style="position:absolute;left:${x}%;top:${y}%;width:${sz*1.8}px;height:${sz*1.8}px;--d:${d}s;--dl:${dl}s" viewBox="0 0 16 16"><path d="M8 1l1.5 5.2L15 8l-5.5 1.8L8 15l-1.5-5.2L1 8l5.5-1.8z" fill="#FFE88A"/></svg>`
+        : `<span class="star-tw" style="position:absolute;left:${x}%;top:${y}%;width:${sz}px;height:${sz}px;border-radius:999px;background:#C8E1FF;--d:${d}s;--dl:${dl}s"></span>`
+    ).join('');
+    return `<div style="position:absolute;right:12%;top:-30px;width:160px;height:120px;background:radial-gradient(circle,rgba(255,224,130,.14),transparent 70%)"></div>
+      ${stars}
+      <div class="shoot-star" style="position:absolute;left:14%;top:18%;width:58px;height:2px;border-radius:999px;background:linear-gradient(90deg,transparent,#FFF4B8);transform:rotate(14deg)"></div>`;
+  }
+  const cloudFill = adm ? 'rgba(255,255,255,.13)' : 'rgba(255,255,255,.72)';
+  return `<div style="position:absolute;right:6%;top:-24px;width:180px;height:120px;background:radial-gradient(circle,rgba(255,204,77,.28),transparent 70%)"></div>
+    <svg class="cloud-a" style="position:absolute;left:0;top:6px;width:110px;height:36px" viewBox="0 0 110 36"><path d="M18 30h70a10 10 0 0 0 2-19.8A14 14 0 0 0 63 8a17 17 0 0 0-31 5A10 10 0 0 0 18 30z" fill="${cloudFill}"/></svg>
+    <svg class="cloud-b" style="position:absolute;left:0;top:24px;width:84px;height:28px;opacity:.8" viewBox="0 0 110 36"><path d="M18 30h70a10 10 0 0 0 2-19.8A14 14 0 0 0 63 8a17 17 0 0 0-31 5A10 10 0 0 0 18 30z" fill="${cloudFill}"/></svg>`;
+}
+
+function skyAmbientHTML(night){
+  if (night){
+    return `<div style="position:absolute;inset:0;background:radial-gradient(ellipse at 82% 0%,rgba(95,138,225,.16),transparent 62%)"></div>` +
+      [[10,64,5,3.2,.4],[28,118,4,2.8,1.2],[54,84,6,3.5,.7],[76,142,4,2.6,1.6],[91,92,5,3.0,.2]].map(([x,y,sz,d,dl]) =>
+        `<span class="star-tw" style="position:absolute;left:${x}%;top:${y}px;width:${sz}px;height:${sz}px;border-radius:999px;background:rgba(255,235,160,.45);--d:${d}s;--dl:${dl}s"></span>`
+      ).join('');
+  }
+  return `<div style="position:absolute;inset:0;background:radial-gradient(ellipse at 84% 0%,rgba(255,214,102,.24),transparent 60%)"></div>`;
+}
+
+function syncSky(night, adm){
+  const skyKey = (night ? 'N' : 'D') + '|' + (adm ? 'A' : 'V');
+  if (skyKey !== lastSkyKey){
+    lastSkyKey = skyKey;
+    skyLayer.innerHTML = skyLayerHTML(night, adm);
+    skyAmbient.innerHTML = skyAmbientHTML(night);
+  }
+  lastNight = night;
+}
+
+const SPARK_SVG = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5l1.7 5.8L15.5 8l-5.8 1.7L8 15.5l-1.7-5.8L0.5 8l5.8-1.7z"/></svg>`;
+let lastPointerBurst = 0;
+
+function pickBurstColors(el, night){
+  if (el && el.dataset.act === 'sky') return night ? ['#FFE066','#80C8FF','#FFF4B8'] : ['#FFB800','#FF7E00','#FFF080'];
+  if (el){
+    const cl = el.classList;
+    if (cl.contains('tm-y')) return ['#F59E0B','#FCD34D'];
+    if (cl.contains('tm-b')) return ['#2B7DE9','#7DC4FF'];
+    if (cl.contains('tm-p')) return ['#8B5CF6','#C4B5FD'];
+    if (cl.contains('tm-split')) return ['#10B981','#6EE7B7'];
+    if (cl.contains('btn-red') || cl.contains('btn-red-line')) return ['#E05246','#FDA4AF'];
+    if (cl.contains('btn-blue') || cl.contains('today-btn')) return ['#3B82F6','#93C5FD'];
+  }
+  return night ? ['#FFE066','#7DC4FF','#C4B5FD'] : ['#F59E0B','#E07A5F','#3B82F6'];
+}
+
+function spawnTapFX(ev, el, boost = false){
+  if (!fxLayer || (window.matchMedia && window.matchMedia('(prefers-reduced-motion:reduce)').matches)) return;
+  let x = ev && typeof ev.clientX === 'number' && ev.clientX ? ev.clientX : 0;
+  let y = ev && typeof ev.clientY === 'number' && ev.clientY ? ev.clientY : 0;
+  if (!x && !y && el){
+    const r = el.getBoundingClientRect();
+    x = r.left + r.width / 2;
+    y = r.top + r.height / 2;
+  }
+  if (!x && !y) return;
+  const cols = pickBurstColors(el, isNight());
+  const frag = document.createDocumentFragment();
+  const ring = document.createElement('div');
+  ring.className = 'fx-ring';
+  ring.style.left = x + 'px';
+  ring.style.top = y + 'px';
+  ring.style.setProperty('--c', cols[0]);
+  frag.appendChild(ring);
+
+  const count = boost ? 11 : 6;
+  for (let i = 0; i < count; i++){
+    const sp = document.createElement('div');
+    sp.className = 'fx-spark';
+    const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+    const dist = (boost ? 34 : 22) + Math.random() * (boost ? 28 : 18);
+    sp.style.left = x + 'px';
+    sp.style.top = y + 'px';
+    sp.style.setProperty('--tx', Math.round(Math.cos(ang) * dist) + 'px');
+    sp.style.setProperty('--ty', Math.round(Math.sin(ang) * dist) + 'px');
+    sp.style.setProperty('--rot', Math.round((Math.random() - 0.5) * 220) + 'deg');
+    sp.style.setProperty('--c', cols[i % cols.length]);
+    sp.innerHTML = SPARK_SVG;
+    frag.appendChild(sp);
+  }
+  const nodes = Array.from(frag.childNodes);
+  fxLayer.appendChild(frag);
+  setTimeout(() => { nodes.forEach(n => n.remove()); }, 480);
+}
 
 let staffReady = false;
 let shiftsReady = false;
@@ -551,10 +800,28 @@ function render(){
     C = {span: 'week', days, todayStr, admin: ui.mode === 'admin'};
   }
   if (ui.filter !== 'all' && !data.staff.some(s => s.id === ui.filter)) ui.filter = 'all';
+  const night = isNight();
   document.body.classList.toggle('admin', C.admin);
+  document.body.classList.toggle('night', night);
   const tc = document.querySelector('meta[name="theme-color"]');
-  if (tc) tc.setAttribute('content', C.admin ? '#2E5E3E' : '#F4F3EE');
-  app.innerHTML = headerHTML() + (ui.mode === 'pin' ? pinHTML() : mainHTML(C));
+  if (tc) tc.setAttribute('content', night ? (C.admin ? '#1D442C' : '#181F30') : (C.admin ? '#2E5E3E' : '#F4F3EE'));
+  const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (sb) sb.setAttribute('content', (night || C.admin) ? 'black-translucent' : 'default');
+
+  syncSky(night, C.admin);
+  const hdrKey = `${ui.mode}|${night?'N':'D'}`;
+  if (hdrKey !== lastHdrKey){
+    lastHdrKey = hdrKey;
+    hdrInner.innerHTML = headerInnerHTML(night);
+  }
+
+  const viewKey = `${ui.mode}|${ui.span}|${ui.offset}|${ui.monthOffset}|${ui.filter}|${ui.loading}`;
+  const viewChanged = viewKey !== lastViewKey;
+  lastViewKey = viewKey;
+  const selChanged = Boolean(ui.selDate && ui.selDate !== lastSelDate);
+  lastSelDate = ui.selDate;
+
+  app.innerHTML = ui.mode === 'pin' ? pinHTML(viewChanged) : mainHTML(C, viewChanged, selChanged);
   if (activeId === 'setupPin1' || activeId === 'setupPin2'){
     const el = document.getElementById(activeId);
     if (el && !el.disabled){
@@ -565,33 +832,33 @@ function render(){
   renderModal();
 }
 
-function headerHTML(){
+function headerInnerHTML(night){
   const adm = ui.mode === 'admin', back = ui.mode !== 'view';
+  const skyTitle = night ? '夜モード（タップで昼へ）' : '昼モード（タップで夜へ）';
   return `
-  <header class="app-head sticky top-0 z-30" style="padding-top:env(safe-area-inset-top)">
-    <div class="mx-auto max-w-6xl flex items-center justify-between gap-2 px-3 sm:px-4 py-1.5 sm:py-2">
-      <h1 class="flex items-center gap-2 text-lg sm:text-2xl font-bold tracking-wide shrink-0"><img src="/favicon.png" alt="Sushi Sada" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-[#D9D6CA] bg-[#F4F3EE] shrink-0"><span class="leading-tight">${adm ? '<span class="hidden sm:inline">Sushi Sada </span>シフト表' : '<span class="block text-xs sm:text-sm font-semibold opacity-75">Sushi Sada</span><span class="block">シフト表</span>'}</span></h1>
+    <div class="mx-auto max-w-6xl flex items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-1.5 sm:py-2">
+      <h1 class="flex items-center gap-2 text-lg sm:text-2xl font-bold tracking-wide shrink-0"><img src="/favicon.png" alt="Sushi Sada" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg border shrink-0" style="border-color:var(--bd-soft);background:#F4F3EE"><span class="leading-tight">${adm ? '<span class="hidden sm:inline">Sushi Sada </span>シフト表' : '<span class="block text-xs sm:text-sm font-semibold opacity-75">Sushi Sada</span><span class="block">シフト表</span>'}</span></h1>
       <div class="flex items-center gap-1.5 sm:gap-2">
-        ${adm ? `<button class="btn btn-white btn-sm px-2.5 sm:px-4 text-sm sm:text-base" data-act="staffmgr">${I.users}<span>スタッフ</span></button>` : ''}
-        ${adm ? `<button class="btn btn-white btn-sm px-2.5 sm:px-4 text-sm sm:text-base" data-act="pinmgr">${I.key}<span class="hidden sm:inline">暗証番号</span><span class="sm:hidden">PIN</span></button>` : ''}
-        <button class="btn ${back ? 'btn-dark' : 'btn-white'} btn-sm px-3 sm:px-4 text-sm sm:text-base" data-act="admin">${back ? '<span class="hidden sm:inline">閲覧へ戻る</span><span class="sm:hidden">戻る</span>' : `${I.lock}<span>管理者</span>`}</button>
+        <button class="btn btn-white btn-sm px-0 shrink-0" style="width:42px;min-height:42px" data-act="sky" title="${skyTitle}" aria-label="${skyTitle}">${skyIconSVG(night)}</button>
+        ${adm ? `<button class="btn btn-white btn-sm px-2 sm:px-4 text-sm sm:text-base" data-act="staffmgr">${I.users}<span>スタッフ</span></button>` : ''}
+        ${adm ? `<button class="btn btn-white btn-sm px-2 sm:px-4 text-sm sm:text-base" data-act="pinmgr">${I.key}<span class="hidden sm:inline">暗証番号</span><span class="sm:hidden">PIN</span></button>` : ''}
+        <button class="btn ${back ? 'btn-dark' : 'btn-white'} btn-sm px-2.5 sm:px-4 text-sm sm:text-base" data-act="admin">${back ? '<span class="hidden sm:inline">閲覧へ戻る</span><span class="sm:hidden">戻る</span>' : `${I.lock}<span>管理者</span>`}</button>
       </div>
     </div>
-    ${adm ? `<div class="mode-band text-center text-sm font-bold py-1">✎ 管理者モード（編集中）：タップして変更</div>` : ''}
-  </header>`;
+    ${adm ? `<div class="mode-band text-center text-sm font-bold py-1">✎ 管理者モード（編集中）：タップして変更</div>` : ''}`;
 }
 
-function mainHTML(C){
+function mainHTML(C, viewChanged = false, selChanged = false){
   const adm = C.admin;
   let h = `<main class="mx-auto w-full max-w-6xl px-2.5 sm:px-4 pt-2.5 sm:pt-3" style="padding-bottom:calc(3.5rem + env(safe-area-inset-bottom))">`;
   if (ui.notice){
-    h += `<div class="mb-3 rounded-2xl border-2 border-[#2E6B43] bg-[#E6EEDF] px-4 py-2.5 text-[#1E4129] font-bold flex items-center justify-between gap-3">
+    h += `<div class="mb-3 rounded-2xl border-2 px-4 py-2.5 font-bold flex items-center justify-between gap-3 anim-pop" style="border-color:#2E6B43;background:var(--surface);color:var(--ink)">
       <span>${esc(ui.notice)}</span>
       <button class="btn btn-white btn-sm px-3 text-base" data-act="clearnotice">OK</button>
     </div>`;
   }
   if (ui.err){
-    h += `<div class="mb-3 rounded-2xl border-2 border-[#B3402F] bg-[#FDECE9] px-4 py-2.5 text-[#7A2518] font-bold flex flex-wrap items-center justify-between gap-3">
+    h += `<div class="mb-3 rounded-2xl border-2 px-4 py-2.5 err-tx font-bold flex flex-wrap items-center justify-between gap-3" style="border-color:var(--hol-bd);background:var(--hol-bg)">
       <span>${esc(ui.err)}</span>
       <button class="btn btn-red-line btn-sm px-4 text-base" data-act="retry">再接続</button>
     </div>`;
@@ -601,11 +868,13 @@ function mainHTML(C){
     return h + `<div class="mt-4 card tm-off p-6 text-center text-xl font-bold">読み込み中...</div></main>`;
   }
   if (!adm) h += filterBar();
-  if (!data.staff.length) h += emptyHTML(adm);
-  else if (!adm && ui.filter !== 'all') h += C.span === 'month' ? staffMonthView(ui.filter, C) : staffView(ui.filter, C);
-  else if (C.span === 'month') h += `<div class="mt-2.5">${monthBoardHTML(C)}</div>`;
-  else h += `<div class="hidden md:block mt-3">${matrixHTML(C)}</div><div class="md:hidden mt-3">${phoneDayHTML(C)}</div>`;
-  return h + '</main>';
+  const animCls = viewChanged ? 'anim-enter' : '';
+  let body = '';
+  if (!data.staff.length) body = emptyHTML(adm);
+  else if (!adm && ui.filter !== 'all') body = C.span === 'month' ? staffMonthView(ui.filter, C, selChanged) : staffView(ui.filter, C);
+  else if (C.span === 'month') body = `<div class="mt-2.5">${monthBoardHTML(C, selChanged)}</div>`;
+  else body = `<div class="hidden md:block mt-3">${matrixHTML(C)}</div><div class="md:hidden mt-3">${phoneDayHTML(C, selChanged)}</div>`;
+  return h + `<div class="${animCls}">${body}</div>` + '</main>';
 }
 
 function periodLabel(C){
@@ -675,30 +944,32 @@ function matrixHTML(C){
   h += `<div></div>`;
   C.days.forEach(d => {
     const hol = holidayOf(d.key);
-    h += `<div class="px-[3px] pb-[3px] flex"><div class="dh ${d.isToday?'dh-today':''} ${!d.isToday&&hol?'!border-[#DF9B92] !bg-[#FFF7F6]':''} ${d.isPast?'past':''}">
+    const holCls = !d.isToday && hol ? 'hol-tx' : '';
+    const holStyle = !d.isToday && hol ? 'style="border-color:var(--hol-bd);background:var(--hol-bg)"' : '';
+    h += `<div class="px-[3px] pb-[3px] flex"><div class="dh ${d.isToday?'dh-today':''} ${d.isPast?'past':''}" ${holStyle}>
       <div class="text-xl font-bold ${wdc(d)}">${d.w}</div>
-      <div class="tnum text-base font-semibold ${!d.isToday&&hol?'text-[#C0392B]':''}">${d.m}/${d.day}</div>
-      ${hol ? `<div class="text-[11px] font-bold leading-tight truncate max-w-full px-1 ${d.isToday?'text-white':'text-[#C0392B]'}">${esc(hol)}</div>` : ''}
+      <div class="tnum text-base font-semibold ${holCls}">${d.m}/${d.day}</div>
+      ${hol ? `<div class="text-[11px] font-bold leading-tight truncate max-w-full px-1 ${d.isToday?'text-white':'hol-tx'}">${esc(hol)}</div>` : ''}
       ${d.isToday ? '<div class="text-sm font-bold">今日</div>' : ''}
     </div></div>`;
   });
   data.staff.forEach(st => {
     const t = totals(st.id, C.days);
     h += `<div class="py-[3px] pr-1.5 flex">` + (adm
-      ? `<div class="w-full rounded-xl bg-[#FBFAF6] border-2 border-[#D9D6CA] px-2 py-1.5 flex flex-col justify-center text-center">
+      ? `<div class="w-full rounded-xl surface border-2 px-2 py-1.5 flex flex-col justify-center text-center">
            <div class="text-xl font-bold break-all leading-tight">${esc(st.name)}</div>
-           <div class="mt-0.5 text-[15px] font-semibold text-[#6B6858] tnum leading-tight">${t.n}日出勤<br>${fmtH(t.m)}</div>
+           <div class="mt-0.5 text-[15px] font-semibold muted-tx tnum leading-tight">${t.n}日出勤<br>${fmtH(t.m)}</div>
          </div>`
       : `<button class="btn btn-white w-full min-h-[78px] px-1 text-xl break-all" data-act="filter" data-id="${esc(st.id)}">${esc(st.name)}</button>`) + `</div>`;
     C.days.forEach(d => {
       h += `<div class="cw ${d.isToday?'cw-today':''} ${d.isPast?'past':''}">${cellHTML(getShift(d.key, st.id), adm, st.id, d.key)}</div>`;
     });
   });
-  h += `<div style="grid-column:1/-1;height:2px;background:#CFCBBD;margin:4px 0"></div>`;
+  h += `<div class="sep-line" style="grid-column:1/-1;height:2px;margin:4px 0"></div>`;
   h += `<div class="flex items-center text-base font-bold pr-1">出勤人数</div>`;
   C.days.forEach(d => {
     const n = data.staff.filter(s => getShift(d.key, s.id)).length;
-    h += `<div class="cw ${d.isToday?'cw-today':''} ${d.isPast?'past':''}"><div class="h-14 flex items-center justify-center text-xl font-bold tnum ${d.isToday?'text-[#1F5FA8]':''}">${n}人</div></div>`;
+    h += `<div class="cw ${d.isToday?'cw-today':''} ${d.isPast?'past':''}"><div class="h-14 flex items-center justify-center text-xl font-bold tnum ${d.isToday?'today-tx':''}">${n}人</div></div>`;
   });
   return h + `</div>`;
 }
@@ -720,15 +991,15 @@ function dayCard(st, sh, adm, key, C){
     : `<div class="card ${cls} flex items-center justify-between gap-3 px-3.5 py-2 min-h-[58px]">${left}${right}</div>`;
 }
 
-function dayDetailHTML(d, C, tight = false){
+function dayDetailHTML(d, C, tight = false, anim = false){
   const adm = C.admin;
   const working = [], off = [];
   data.staff.forEach(st => { const sh = getShift(d.key, st.id); sh ? working.push({st, sh}) : off.push(st); });
   working.sort((a,b) => a.sh.s - b.sh.s || a.sh.e - b.sh.e);
 
-  let h = `<div id="dayDetail" class="${tight?'':'mt-4'} flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+  let h = `<div class="${anim?'anim-pop':''}"><div id="dayDetail" class="${tight?'':'mt-4'} flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
     <div class="flex flex-wrap items-center gap-1.5">
-      <span class="text-lg sm:text-xl font-bold tnum ${holidayOf(d.key)?'text-[#C0392B]':''}">${d.m}月${d.day}日（${d.w}）</span>
+      <span class="text-lg sm:text-xl font-bold tnum ${holidayOf(d.key)?'hol-tx':''}">${d.m}月${d.day}日（${d.w}）</span>
       ${d.isToday ? '<span class="rounded-full bg-[#1F5FA8] text-white text-xs sm:text-sm font-bold px-2.5 py-0.5">今日</span>' : ''}
       ${holPill(d.key, 'text-xs sm:text-sm px-2.5 py-0.5')}
     </div>
@@ -741,55 +1012,56 @@ function dayDetailHTML(d, C, tight = false){
   h += `</div>`;
 
   if (adm && off.length){
-    h += `<div class="mt-3 text-base font-bold text-[#6B6858]">休み（タップして追加）</div><div class="mt-1.5 grid grid-cols-2 gap-2">` +
+    h += `<div class="mt-3 text-base font-bold muted-tx">休み（タップして追加）</div><div class="mt-1.5 grid grid-cols-2 gap-2">` +
       off.map(st => { const t = totals(st.id, C.days);
         return `<button class="btn btn-sm tm-off flex-col gap-0 min-h-[56px] px-2 py-1.5" data-act="edit" data-id="${esc(st.id)}" data-date="${d.key}">
           <span class="text-lg font-bold break-all leading-tight">${esc(st.name)}</span>
           <span class="text-xs font-semibold tnum">${t.n}日・${fmtH(t.m)}</span></button>`; }).join('') + `</div>`;
   } else if (off.length && working.length){
-    h += `<div class="mt-2.5 rounded-xl bg-[#ECEAE2] px-3 py-2 text-base sm:text-lg"><span class="font-bold text-[#6B6858]">休み</span>　${off.map(s => esc(s.name)).join('・')}</div>`;
+    h += `<div class="mt-2.5 rounded-xl surface2 px-3 py-2 text-base sm:text-lg"><span class="font-bold muted-tx">休み</span>　${off.map(s => esc(s.name)).join('・')}</div>`;
   }
-  return h;
+  return h + `</div>`;
 }
 
-function phoneDayHTML(C){
+function phoneDayHTML(C, selChanged = false){
   let h = `<div class="grid grid-cols-7 gap-1.5">` + C.days.map(d => {
     const sel = d.key === ui.selDate, hol = holidayOf(d.key);
-    const holBtn = !sel && !d.isToday && hol ? 'style="--bg:#FFF7F6;--bd:#D98880"' : '';
+    const holBtn = !sel && !d.isToday && hol ? 'style="--bg:var(--hol-bg);--bd:var(--hol-bd)"' : '';
+    const dotCls = d.isToday ? (sel?'bg-current':'bg-[#1F5FA8]') : (hol ? (sel?'bg-current':'bg-[#C0392B]') : 'opacity-0');
     return `<button class="btn btn-sm ${sel?'btn-dark':'btn-white'} ${d.isToday&&!sel?'today-btn':''} ${d.isPast&&!sel?'past':''} flex-col gap-0 h-[64px] px-0" ${holBtn} data-act="day" data-date="${d.key}">
       <span class="text-base font-bold leading-tight ${sel?'':wdc(d)}">${d.w}</span>
-      <span class="text-xl font-bold tnum leading-tight ${sel?'':hol?'text-[#C0392B]':''}">${d.day}</span>
-      <span class="block w-1.5 h-1.5 rounded-full ${d.isToday ? (sel?'bg-white':'bg-[#1F5FA8]') : (hol ? (sel?'bg-white':'bg-[#C0392B]') : 'opacity-0')}"></span>
+      <span class="text-xl font-bold tnum leading-tight ${sel?'':hol?'hol-tx':''}">${d.day}</span>
+      <span class="block w-1.5 h-1.5 rounded-full ${dotCls}"></span>
     </button>`;
   }).join('') + `</div>`;
   const d = ui.selDate ? C.days.find(x => x.key === ui.selDate) : C.days.find(x => x.isToday) || C.days[0];
-  return h + dayDetailHTML(d, C);
+  return h + dayDetailHTML(d, C, false, selChanged);
 }
 
 /* --- 月表示（全員） --- */
 function calWeekHeadHTML(){
   return `<div class="grid grid-cols-7 gap-1 md:gap-1.5 mb-1">` + WD.map((w, i) =>
-    `<div class="text-center text-sm sm:text-base font-bold py-0.5 ${i===5?'text-[#2F6DB5]':i===6?'text-[#C0392B]':''}">${w}</div>`
+    `<div class="text-center text-sm sm:text-base font-bold py-0.5 ${i===5?'sat-tx':i===6?'hol-tx':''}">${w}</div>`
   ).join('') + `</div>`;
 }
 
 function monthTotalsHTML(C){
   const pLabel = periodLabel(C);
-  return `<div class="mt-4 pt-3 border-t border-[#CFCBBD]">
-    <div class="text-sm sm:text-base font-bold text-[#6B6858] mb-2">${pLabel}の合計（${C.month}月）</div>
+  return `<div class="mt-4 pt-3 border-t" style="border-color:var(--bd-mid)">
+    <div class="text-sm sm:text-base font-bold muted-tx mb-2">${pLabel}の合計（${C.month}月）</div>
     <div class="flex flex-wrap gap-2">` +
     data.staff.map(st => {
       const t = totals(st.id, C.days);
       const inner = `<span>${esc(st.name)}</span><span class="opacity-75 tnum">${t.n}日・${fmtH(t.m)}</span>`;
       return C.admin
-        ? `<div class="rounded-xl bg-[#FBFAF6] border border-[#D9D6CA] px-3 py-1.5 text-sm sm:text-base font-bold flex items-center gap-2">${inner}</div>`
+        ? `<div class="rounded-xl surface border px-3 py-1.5 text-sm sm:text-base font-bold flex items-center gap-2">${inner}</div>`
         : `<button class="btn btn-white btn-sm px-3 text-sm sm:text-base gap-2" data-act="filter" data-id="${esc(st.id)}">${inner}</button>`;
     }).join('') + `</div></div>`;
 }
 
-function monthBoardHTML(C){
-  const blankPhone = `<div class="md:hidden rounded-xl bg-[#EAE7DC]/55 h-[50px]"></div>`;
-  const blankDesk = `<div class="hidden md:block rounded-xl bg-[#EAE7DC]/55 min-h-[82px]"></div>`;
+function monthBoardHTML(C, selChanged = false){
+  const blankPhone = `<div class="md:hidden rounded-xl blank-cell h-[50px]"></div>`;
+  const blankDesk = `<div class="hidden md:block rounded-xl blank-cell min-h-[82px]"></div>`;
   const lead = (blankPhone + blankDesk).repeat(C.leading);
   const trail = (blankPhone + blankDesk).repeat(C.trailing);
 
@@ -800,32 +1072,32 @@ function monthBoardHTML(C){
     data.staff.forEach(st => { const sh = getShift(d.key, st.id); if (sh) working.push({st, sh}); });
     working.sort((a,b) => a.sh.s - b.sh.s || a.sh.e - b.sh.e);
 
-    const phoneHolStyle = !sel && !d.isToday && hol ? 'style="--bg:#FFF5F5;--bd:#D98880"' : '';
+    const phoneHolStyle = !sel && !d.isToday && hol ? 'style="--bg:var(--hol-bg);--bd:var(--hol-bd)"' : '';
     const phoneCell = `<button class="md:hidden btn btn-sm ${sel?'btn-dark':'btn-white'} ${d.isToday&&!sel?'today-btn':''} ${d.isPast&&!sel?'past':''} flex-col gap-0 h-[50px] px-0.5" ${phoneHolStyle} data-act="day" data-date="${d.key}">
       <span class="text-base font-bold tnum leading-none ${sel?'':wdc(d)}">${d.day}</span>
-      <span class="text-[11px] font-bold tnum leading-tight ${sel?'opacity-90':hol?'text-[#C0392B]':working.length?'text-[#1F5FA8]':'opacity-45'}">${hol?'祝 ':''}${working.length}人</span>
+      <span class="text-[11px] font-bold tnum leading-tight ${sel?'opacity-90':hol?'hol-tx':working.length?'today-tx':'opacity-45'}">${hol?'祝 ':''}${working.length}人</span>
     </button>`;
 
     const items = working.slice(0, 3).map(({st, sh}) => {
       const lbl = sh.s2 != null ? `${fmtT(sh.s)}・${fmtT(sh.s2)}` : fmtT(sh.s);
       return `<div class="rounded px-1 py-0.5 text-[11px] font-bold truncate tnum card ${cardTone(sh)}" style="border-width:1px">${esc(st.name)} ${lbl}</div>`;
-    }).join('') + (working.length > 3 ? `<div class="text-[11px] font-bold text-[#6B6858] px-0.5">+${working.length - 3}人</div>` : '');
+    }).join('') + (working.length > 3 ? `<div class="text-[11px] font-bold muted-tx px-0.5">+${working.length - 3}人</div>` : '');
 
     const deskStyle = sel
-      ? (hol ? 'border-[#C0392B] bg-white ring-2 ring-[#C0392B]' : 'border-[#2B2A26] bg-white ring-2 ring-[#2B2A26]')
+      ? (hol ? 'desk-sel-hol' : 'desk-sel')
       : d.isToday
-        ? 'border-[#1F5FA8] bg-[#EBF3FC]'
+        ? 'desk-today'
         : hol
-          ? 'border-[#DF9B92] bg-[#FFF7F6] hover:border-[#C0392B]'
-          : 'border-[#D9D6CA] bg-[#FBFAF6] hover:border-[#8C887A]';
+          ? 'desk-hol'
+          : 'desk-default';
 
-    const deskCell = `<button class="hidden md:flex flex-col justify-start text-left rounded-xl border-2 p-1.5 min-h-[82px] gap-0.5 cursor-pointer transition ${deskStyle} ${d.isPast&&!sel&&!d.isToday?'opacity-60':''}" data-act="day" data-date="${d.key}">
+    const deskCell = `<button class="desk-cell hidden md:flex flex-col justify-start text-left rounded-xl border-2 p-1.5 min-h-[82px] gap-0.5 cursor-pointer transition ${deskStyle} ${d.isPast&&!sel&&!d.isToday?'opacity-60':''}" data-act="day" data-date="${d.key}">
       <div class="w-full flex items-center justify-between gap-1">
-        <span class="text-sm font-bold tnum leading-none ${d.isToday&&!hol?'text-[#1F5FA8]':wdc(d)}">${d.day}${d.isToday?' <span class="text-[11px]">今日</span>':''}</span>
-        <span class="text-[11px] font-bold tnum ${working.length?'text-[#1F5FA8]':'text-[#7A776C]'}">${working.length}人</span>
+        <span class="text-sm font-bold tnum leading-none ${d.isToday&&!hol?'today-tx':wdc(d)}">${d.day}${d.isToday?' <span class="text-[11px]">今日</span>':''}</span>
+        <span class="text-[11px] font-bold tnum ${working.length?'today-tx':'muted-tx'}">${working.length}人</span>
       </div>
-      ${hol ? `<div class="w-full text-[11px] font-bold text-[#C0392B] leading-tight truncate">${esc(hol)}</div>` : ''}
-      <div class="w-full space-y-0.5 mt-0.5">${items || '<div class="text-[11px] font-semibold text-[#7A776C]">休み</div>'}</div>
+      ${hol ? `<div class="w-full text-[11px] font-bold hol-tx leading-tight truncate">${esc(hol)}</div>` : ''}
+      <div class="w-full space-y-0.5 mt-0.5">${items || '<div class="text-[11px] font-semibold muted-tx">休み</div>'}</div>
     </button>`;
 
     return phoneCell + deskCell;
@@ -834,23 +1106,23 @@ function monthBoardHTML(C){
   // selDateがnullの場合はプレースホルダー表示
   const d = ui.selDate ? C.days.find(x => x.key === ui.selDate) : null;
   const calBlock = `<div>${calWeekHeadHTML()}<div class="grid grid-cols-7 gap-1 md:gap-1.5">${lead}${cells}${trail}</div>${monthTotalsHTML(C)}</div>`;
-  const sideInner = d ? dayDetailHTML(d, C, true) : `<div class="text-center py-8 text-[#8C887A] font-bold">日付をタップ</div>`;
-  const sideBlock = `<div class="mt-4 lg:mt-0 lg:sticky lg:top-[68px] lg:rounded-2xl lg:border-2 lg:border-[#D9D6CA] lg:bg-[#FBFAF6]/95 lg:p-3.5">${sideInner}</div>`;
+  const sideInner = d ? dayDetailHTML(d, C, true, selChanged) : `<div class="text-center py-8 muted-tx font-bold">日付をタップ</div>`;
+  const sideBlock = `<div class="mt-4 lg:mt-0 lg:sticky lg:top-[68px] lg:rounded-2xl lg:border-2 surface lg:p-3.5">${sideInner}</div>`;
   return `<div class="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-4 lg:items-start">${calBlock}${sideBlock}</div>`;
 }
 
 /* --- 個人表示（週・月） --- */
-function staffMonthView(id, C){
+function staffMonthView(id, C, selChanged = false){
   const st = data.staff.find(s => s.id === id);
   const t = totals(id, C.days);
   const label = periodLabel(C);
-  const blank = `<div class="rounded-xl bg-[#EAE7DC]/55 min-h-[54px] sm:min-h-[68px]"></div>`;
+  const blank = `<div class="rounded-xl blank-cell min-h-[54px] sm:min-h-[68px]"></div>`;
   const cells = C.days.map(d => {
     const sh = getShift(d.key, id);
     const sel = d.key === ui.selDate;
     const hol = holidayOf(d.key);
     const toneCls = cardTone(sh);
-    const ring = sel ? 'ring-2 ring-[#2B2A26]' : (d.isToday ? 'ring-2 ring-[#1F5FA8]' : (hol ? '!border-[#C0392B]' : ''));
+    const ring = sel ? 'ring-2 ring-current' : (d.isToday ? 'ring-2 ring-[#1F5FA8]' : (hol ? '!border-[#C0392B]' : ''));
     const body = !sh
       ? `<div class="my-auto text-xs sm:text-base font-bold opacity-70">休</div>`
       : sh.s2 != null
@@ -872,9 +1144,9 @@ function staffMonthView(id, C){
   const selDay = ui.selDate ? C.days.find(x => x.key === ui.selDate) : null;
   const selSh = selDay ? getShift(selDay.key, id) : null;
   const selSegs = shiftSegments(selSh);
-  const selCard = selDay ? `<div id="dayDetail" class="mt-3 card ${cardTone(selSh)} p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
+  const selCard = selDay ? `<div id="dayDetail" class="mt-3 card ${cardTone(selSh)} ${selChanged?'anim-pop':''} p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
     <div class="flex flex-wrap items-center gap-1.5 text-lg sm:text-xl font-bold tnum">
-      <span class="${holidayOf(selDay.key)?'text-[#C0392B]':''}">${selDay.m}月${selDay.day}日（${selDay.w}）</span>
+      <span class="${holidayOf(selDay.key)?'hol-tx':''}">${selDay.m}月${selDay.day}日（${selDay.w}）</span>
       ${selDay.isToday?'<span class="rounded-full bg-[#1F5FA8] text-white text-xs sm:text-sm px-2.5 py-0.5">今日</span>':''}
       ${holPill(selDay.key, 'text-xs sm:text-sm px-2.5 py-0.5')}
     </div>
@@ -914,11 +1186,11 @@ function staffView(id, C){
           `<div class="card ${tone(seg.s)} flex items-center justify-center h-[54px] px-1 text-[13px] sm:text-xl font-bold tnum whitespace-nowrap">${fmtT(seg.s)}〜${fmtT(seg.e)}</div>`
         ).join('')}</div>`
       : `<div class="card ${sh?tone(sh.s):'tm-off'} flex items-center justify-center h-[54px] ${sh?'text-xl sm:text-2xl':'text-lg sm:text-xl'} font-bold tnum">${sh ? `${fmtT(sh.s)} 〜 ${fmtT(sh.e)}` : '休み'}</div>`;
-    return `<div class="flex items-center gap-2.5 sm:gap-3 rounded-2xl px-2.5 sm:px-3 py-1.5 ${d.isToday?'bg-[#D5E5F6] ring-2 ring-[#1F5FA8]':(hol?'bg-[#FFF5F5]':'')} ${d.isPast?'past':''}">
-      <div class="w-14 sm:w-16 shrink-0 text-center leading-tight"><div class="text-lg sm:text-xl font-bold ${wdc(d)}">${d.w}</div><div class="tnum text-sm sm:text-base font-semibold ${hol?'text-[#C0392B]':''}">${d.m}/${d.day}</div></div>
+    return `<div class="flex items-center gap-2.5 sm:gap-3 rounded-2xl px-2.5 sm:px-3 py-1.5 ${d.isToday?'today-row ring-2 ring-[#1F5FA8]':(hol?'hol-row':'')} ${d.isPast?'past':''}">
+      <div class="w-14 sm:w-16 shrink-0 text-center leading-tight"><div class="text-lg sm:text-xl font-bold ${wdc(d)}">${d.w}</div><div class="tnum text-sm sm:text-base font-semibold ${hol?'hol-tx':''}">${d.m}/${d.day}</div></div>
       <div class="flex-1 min-w-0">
         ${mid}
-        ${hol ? `<div class="mt-0.5 text-center text-xs font-bold text-[#C0392B]">${esc(hol)}</div>` : ''}
+        ${hol ? `<div class="mt-0.5 text-center text-xs font-bold hol-tx">${esc(hol)}</div>` : ''}
       </div>
       <div class="w-[68px] sm:w-[76px] shrink-0 text-right tnum text-base sm:text-lg font-bold">${sh ? fmtH(shiftMinutes(sh)) : ''}</div>
     </div>`;
@@ -927,31 +1199,32 @@ function staffView(id, C){
 }
 
 /* --- PIN / Initial Setup --- */
-function pinHTML(){
+function pinHTML(viewChanged = false){
+  const animCls = viewChanged ? 'anim-enter' : '';
   if (!metaReady || ui.loading){
-    return `<main class="mx-auto max-w-sm px-4 pt-8 pb-10"><div class="card tm-off p-6 text-center text-xl font-bold">読み込み中...</div></main>`;
+    return `<main class="mx-auto max-w-sm px-4 pt-8 pb-10 ${animCls}"><div class="card tm-off p-6 text-center text-xl font-bold">読み込み中...</div></main>`;
   }
   if (!appMeta.pinConfigured){
     const t = ui.setupShow ? 'text' : 'password';
-    return `<main class="mx-auto max-w-sm px-4 pt-6 pb-10">
+    return `<main class="mx-auto max-w-sm px-4 pt-6 pb-10 ${animCls}">
       <h2 class="text-center text-2xl font-bold">初回設定：暗証番号</h2>
-      <p class="text-center mt-1 text-base text-[#5E5B4E]">管理者用の暗証番号（4〜8けたの数字）を決めてください。<br>6けた以上がおすすめです。</p>
+      <p class="text-center mt-1 text-base muted-tx">管理者用の暗証番号（4〜8けたの数字）を決めてください。<br>6けた以上がおすすめです。</p>
       <div class="mt-5 space-y-3">
         <div>
           <label class="block text-base font-bold mb-1" for="setupPin1">新しい暗証番号（4〜8けた）</label>
           <input id="setupPin1" type="${t}" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="例: 482910" value="${esc(ui.setupPin1)}"
-            class="w-full h-[60px] rounded-xl border-2 border-[#2B2A26] bg-white px-4 text-2xl tnum outline-none focus:border-[#1F5FA8]" ${ui.pinBusy?'disabled':''}>
+            class="inp w-full h-[60px] rounded-xl border-2 px-4 text-2xl tnum outline-none" ${ui.pinBusy?'disabled':''}>
         </div>
         <div>
           <label class="block text-base font-bold mb-1" for="setupPin2">確認のためもう一度</label>
           <input id="setupPin2" type="${t}" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="もう一度入力" value="${esc(ui.setupPin2)}"
-            class="w-full h-[60px] rounded-xl border-2 border-[#2B2A26] bg-white px-4 text-2xl tnum outline-none focus:border-[#1F5FA8]" ${ui.pinBusy?'disabled':''}>
+            class="inp w-full h-[60px] rounded-xl border-2 px-4 text-2xl tnum outline-none" ${ui.pinBusy?'disabled':''}>
         </div>
         <label class="inline-flex items-center gap-2 text-base font-semibold cursor-pointer pt-1">
           <input type="checkbox" class="w-5 h-5" data-act="setupshow" ${ui.setupShow?'checked':''}> 数字を表示する
         </label>
       </div>
-      <div class="min-h-[2rem] mt-2 text-center text-base font-bold text-[#B3402F]">${esc(ui.pinErr)}</div>
+      <div class="min-h-[2rem] mt-2 text-center text-base font-bold err-tx">${esc(ui.pinErr)}</div>
       <button class="btn btn-blue w-full h-16 mt-2 text-xl" data-act="setuppin" ${ui.pinBusy?'disabled':''}>${ui.pinBusy ? '設定中...' : '設定して管理者へ'}</button>
       <button class="btn btn-white w-full h-16 mt-3 text-xl" data-act="pincancel" ${ui.pinBusy?'disabled':''}>キャンセル</button>
     </main>`;
@@ -966,7 +1239,7 @@ function pinHTML(){
   }
   const slotCount = Math.max(4, ui.pin.length);
   const dots = Array.from({length: slotCount}, (_, i) =>
-    `<span class="w-5 h-5 rounded-full border-2 border-[#2B2A26] ${i < ui.pin.length ? 'bg-[#2B2A26]' : 'bg-white'}"></span>`
+    `<span class="w-5 h-5 rounded-full border-2 transition-transform duration-150 ${i < ui.pin.length ? 'scale-110' : ''}" style="border-color:var(--bd-strong);background:${i < ui.pin.length ? 'var(--bd-strong)' : 'var(--inp-bg)'}"></span>`
   ).join('');
   const dis = ui.pinBusy || rem > 0;
   const key = n => `<button class="btn btn-white h-[68px] text-3xl tnum" data-act="pinkey" data-k="${n}" ${dis?'disabled':''}>${n}</button>`;
@@ -974,11 +1247,11 @@ function pinHTML(){
     ? `間違いが多いため あと${rem}秒 お待ちください`
     : ui.pinErr;
 
-  return `<main class="mx-auto max-w-sm px-4 pt-6 pb-10">
+  return `<main class="mx-auto max-w-sm px-4 pt-6 pb-10 ${animCls}">
     <h2 class="text-center text-2xl font-bold">管理者ログイン</h2>
     <p class="text-center mt-1 text-lg">暗証番号（4〜8けた）を入力してください</p>
     <div class="mt-4 flex justify-center gap-3 ${ui.pinErr ? 'shake' : ''}">${dots}</div>
-    <div class="min-h-[2rem] mt-2 text-center text-base sm:text-lg font-bold text-[#B3402F]">${esc(msg)}</div>
+    <div class="min-h-[2rem] mt-2 text-center text-base sm:text-lg font-bold err-tx">${esc(msg)}</div>
     <div class="mt-1 grid grid-cols-3 gap-3">
       ${[1,2,3,4,5,6,7,8,9].map(key).join('')}
       <button class="btn btn-white h-[68px] text-lg" data-act="pindel" aria-label="消す" ${dis || !ui.pin.length?'disabled':''}>${I.back}</button>
@@ -1172,15 +1445,15 @@ function editModal(){
     <div class="mt-4 card ${tone(e.s)} text-center py-3 text-2xl font-bold tnum">勤務時間　${fmtH(e.e - e.s)}</div>
     <button class="mt-3 w-full btn btn-white btn-sm h-12 text-base sm:text-lg" style="border-style:dashed" data-act="addsplit" ${ui.saving?'disabled':''}>＋ 昼・夜2回に分ける</button>`;
 
-  return `<div class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/45" data-act="backdrop">
-    <div class="w-full max-w-md bg-[#FBFAF6] rounded-t-3xl md:rounded-3xl border-2 border-[#2B2A26] px-4 pt-4" style="padding-bottom:max(1rem,env(safe-area-inset-bottom));max-height:100dvh;overflow-y:auto" role="dialog" aria-modal="true">
+  return `<div class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/50" data-act="backdrop">
+    <div class="modal-box w-full max-w-md surface-strong rounded-t-3xl md:rounded-3xl border-2 px-4 pt-4" style="padding-bottom:max(1rem,env(safe-area-inset-bottom));max-height:100dvh;overflow-y:auto" role="dialog" aria-modal="true">
       <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0"><div class="text-2xl font-bold break-all">${esc(st.name)}さん</div><div class="flex flex-wrap items-center gap-2 text-xl font-semibold tnum"><span class="${holidayOf(e.date)?'text-[#C0392B]':''}">${dt.getMonth()+1}月${dt.getDate()}日（${w}）</span>${holPill(e.date)}</div></div>
+        <div class="min-w-0"><div class="text-2xl font-bold break-all">${esc(st.name)}さん</div><div class="flex flex-wrap items-center gap-2 text-xl font-semibold tnum"><span class="${holidayOf(e.date)?'hol-tx':''}">${dt.getMonth()+1}月${dt.getDate()}日（${w}）</span>${holPill(e.date)}</div></div>
         <button class="btn btn-white px-0 shrink-0" style="width:56px" data-act="close" ${ui.saving?'disabled':''} aria-label="閉じる">${I.x}</button>
       </div>
-      ${e.hint ? '<div class="mt-1 text-base font-semibold text-[#6B6858]">いつもの時間を入れています</div>' : ''}
+      ${e.hint ? '<div class="mt-1 text-base font-semibold muted-tx">いつもの時間を入れています</div>' : ''}
       ${body}
-      ${ui.editErr ? `<div class="mt-3 text-base font-bold text-[#B3402F] text-center">${esc(ui.editErr)}</div>` : ''}
+      ${ui.editErr ? `<div class="mt-3 text-base font-bold err-tx text-center">${esc(ui.editErr)}</div>` : ''}
       <div class="mt-4 grid grid-cols-2 gap-3">
         <button class="btn btn-white h-16 text-xl" data-act="rest" ${ui.saving?'disabled':''}>休みにする</button>
         <button class="btn btn-blue h-16 text-xl" data-act="save" ${ui.saving?'disabled':''}>${ui.saving ? '保存中...' : '保存する'}</button>
@@ -1193,56 +1466,56 @@ function staffModal(){
     <div class="flex items-center gap-3">
       <div class="flex-1 min-w-0 text-2xl font-bold break-all">${esc(s.name)}</div>
       <button class="btn btn-red-line px-4 text-lg" data-act="delask" data-id="${esc(s.id)}" ${ui.saving?'disabled':''}>削除</button>
-    </div>`).join('') : `<div class="text-center text-lg font-bold text-[#6B6858] py-4">スタッフがいません</div>`;
-  return `<div class="fixed inset-0 z-50 flex items-start md:items-center justify-center bg-black/45 px-3" data-act="backdrop" style="padding-top:max(0.75rem,env(safe-area-inset-top))">
-    <div class="w-full max-w-md bg-[#FBFAF6] rounded-3xl border-2 border-[#2B2A26] p-4" role="dialog" aria-modal="true">
+    </div>`).join('') : `<div class="text-center text-lg font-bold muted-tx py-4">スタッフがいません</div>`;
+  return `<div class="fixed inset-0 z-50 flex items-start md:items-center justify-center bg-black/50 px-3" data-act="backdrop" style="padding-top:max(0.75rem,env(safe-area-inset-top))">
+    <div class="modal-box w-full max-w-md surface-strong rounded-3xl border-2 p-4" role="dialog" aria-modal="true">
       <div class="flex items-center justify-between gap-3">
         <div class="text-2xl font-bold">スタッフ管理</div>
         <button class="btn btn-white px-0" style="width:56px" data-act="close" ${ui.saving?'disabled':''} aria-label="閉じる">${I.x}</button>
       </div>
       <div class="mt-3 space-y-2 overflow-y-auto" style="max-height:36dvh">${rows}</div>
-      <div class="mt-4 pt-4 border-t-2 border-[#D9D6CA]">
+      <div class="mt-4 pt-4 border-t-2" style="border-color:var(--bd-soft)">
         <div class="text-lg font-bold mb-1">新しいスタッフ</div>
         <div class="flex items-center gap-3">
           <input id="newName" type="text" maxlength="8" autocomplete="off" enterkeyhint="done" placeholder="名前（8文字まで）" value="${esc(ui.staffDraft)}"
-            class="flex-1 min-w-0 h-[60px] rounded-xl border-2 border-[#2B2A26] bg-white px-4 text-xl outline-none focus:border-[#1F5FA8]" style="font-size:20px" ${ui.saving?'disabled':''}>
+            class="inp flex-1 min-w-0 h-[60px] rounded-xl border-2 px-4 text-xl outline-none" style="font-size:20px" ${ui.saving?'disabled':''}>
           <button class="btn btn-blue h-[60px] px-5 text-xl" data-act="addstaff" ${ui.saving?'disabled':''}>${ui.saving ? '追加中...' : '追加'}</button>
         </div>
-        ${ui.staffErr ? `<div class="mt-2 text-base font-bold text-[#B3402F]">${esc(ui.staffErr)}</div>` : ''}
+        ${ui.staffErr ? `<div class="mt-2 text-base font-bold err-tx">${esc(ui.staffErr)}</div>` : ''}
       </div>
     </div></div>`;
 }
 
 function pinChangeModal(){
   const t = ui.pinShow ? 'text' : 'password';
-  return `<div class="fixed inset-0 z-50 flex items-start md:items-center justify-center bg-black/45 px-3" data-act="backdrop" style="padding-top:max(0.75rem,env(safe-area-inset-top))">
-    <div class="w-full max-w-md bg-[#FBFAF6] rounded-3xl border-2 border-[#2B2A26] p-4" role="dialog" aria-modal="true">
+  return `<div class="fixed inset-0 z-50 flex items-start md:items-center justify-center bg-black/50 px-3" data-act="backdrop" style="padding-top:max(0.75rem,env(safe-area-inset-top))">
+    <div class="modal-box w-full max-w-md surface-strong rounded-3xl border-2 p-4" role="dialog" aria-modal="true">
       <div class="flex items-center justify-between gap-3">
         <div class="text-2xl font-bold">暗証番号の変更</div>
         <button class="btn btn-white px-0" style="width:56px" data-act="close" ${ui.saving?'disabled':''} aria-label="閉じる">${I.x}</button>
       </div>
-      <p class="mt-1 text-sm sm:text-base text-[#6B6858]">変更すると他の端末の管理者画面も自動的にログアウトされます。</p>
+      <p class="mt-1 text-sm sm:text-base muted-tx">変更すると他の端末の管理者画面も自動的にログアウトされます。</p>
       <div class="mt-3 space-y-3">
         <div>
           <label class="block text-base font-bold mb-1" for="curPin">現在の暗証番号</label>
           <input id="curPin" type="${t}" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="現在の番号" value="${esc(ui.curPin)}"
-            class="w-full h-[56px] rounded-xl border-2 border-[#2B2A26] bg-white px-4 text-xl tnum outline-none focus:border-[#1F5FA8]" ${ui.saving?'disabled':''}>
+            class="inp w-full h-[56px] rounded-xl border-2 px-4 text-xl tnum outline-none" ${ui.saving?'disabled':''}>
         </div>
         <div>
           <label class="block text-base font-bold mb-1" for="newPin">新しい暗証番号（4〜8けたの数字）</label>
           <input id="newPin" type="${t}" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="4〜8けたの数字" value="${esc(ui.newPin)}"
-            class="w-full h-[56px] rounded-xl border-2 border-[#2B2A26] bg-white px-4 text-xl tnum outline-none focus:border-[#1F5FA8]" ${ui.saving?'disabled':''}>
+            class="inp w-full h-[56px] rounded-xl border-2 px-4 text-xl tnum outline-none" ${ui.saving?'disabled':''}>
         </div>
         <div>
           <label class="block text-base font-bold mb-1" for="confPin">新しい暗証番号（確認）</label>
           <input id="confPin" type="${t}" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="もう一度入力" value="${esc(ui.confPin)}"
-            class="w-full h-[56px] rounded-xl border-2 border-[#2B2A26] bg-white px-4 text-xl tnum outline-none focus:border-[#1F5FA8]" ${ui.saving?'disabled':''}>
+            class="inp w-full h-[56px] rounded-xl border-2 px-4 text-xl tnum outline-none" ${ui.saving?'disabled':''}>
         </div>
         <label class="inline-flex items-center gap-2 text-base font-semibold cursor-pointer">
           <input type="checkbox" class="w-5 h-5" data-act="pinshow" ${ui.pinShow?'checked':''}> 数字を表示する
         </label>
       </div>
-      ${ui.pinModalErr ? `<div class="mt-2 text-base font-bold text-[#B3402F]">${esc(ui.pinModalErr)}</div>` : ''}
+      ${ui.pinModalErr ? `<div class="mt-2 text-base font-bold err-tx">${esc(ui.pinModalErr)}</div>` : ''}
       <div class="mt-4 grid grid-cols-2 gap-3">
         <button class="btn btn-white h-14 text-lg" data-act="close" ${ui.saving?'disabled':''}>キャンセル</button>
         <button class="btn btn-blue h-14 text-lg" data-act="changepin" ${ui.saving?'disabled':''}>${ui.saving ? '変更中...' : '変更する'}</button>
@@ -1253,11 +1526,11 @@ function pinChangeModal(){
 function confirmModal(){
   const st = data.staff.find(s => s.id === ui.confirm);
   if (!st){ ui.confirm = null; return ''; }
-  return `<div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 px-4" data-act="backdrop">
-    <div class="w-full max-w-sm bg-[#FBFAF6] rounded-3xl border-2 border-[#2B2A26] p-5" role="alertdialog" aria-modal="true">
+  return `<div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4" data-act="backdrop">
+    <div class="modal-box w-full max-w-sm surface-strong rounded-3xl border-2 p-5" role="alertdialog" aria-modal="true">
       <div class="text-2xl font-bold text-center break-all">${esc(st.name)}さんを<br>削除しますか？</div>
-      <div class="mt-2 text-lg text-center text-[#6B6858]">このスタッフのシフトもすべて消えます。</div>
-      ${ui.confirmErr ? `<div class="mt-3 text-base font-bold text-[#B3402F] text-center">${esc(ui.confirmErr)}</div>` : ''}
+      <div class="mt-2 text-lg text-center muted-tx">このスタッフのシフトもすべて消えます。</div>
+      ${ui.confirmErr ? `<div class="mt-3 text-base font-bold err-tx text-center">${esc(ui.confirmErr)}</div>` : ''}
       <div class="mt-5 grid grid-cols-2 gap-3">
         <button class="btn btn-white h-16 text-xl" data-act="delno" ${ui.saving?'disabled':''}>やめる</button>
         <button class="btn btn-red h-16 text-xl" data-act="delyes" ${ui.saving?'disabled':''}>${ui.saving ? '削除中...' : '削除する'}</button>
@@ -1280,6 +1553,13 @@ function renderModal(){
   const activeId = document.activeElement && document.activeElement.id;
   syncInputState();
 
+  const modalKey = ui.confirm ? 'confirm:' + ui.confirm
+    : ui.edit ? 'edit:' + ui.edit.id + ':' + ui.edit.date
+    : ui.staffModal ? 'staff'
+    : ui.pinModal ? 'pin' : '';
+  const openedNew = Boolean(modalKey && modalKey !== lastModalKey);
+  lastModalKey = modalKey;
+
   let h = '';
   if (ui.edit) h += editModal();
   if (ui.staffModal) h += staffModal();
@@ -1287,6 +1567,10 @@ function renderModal(){
   if (ui.confirm) h += confirmModal();
   modal.innerHTML = h;
   document.body.style.overflow = h ? 'hidden' : '';
+  if (openedNew){
+    const boxes = modal.querySelectorAll('.modal-box');
+    if (boxes.length) boxes[boxes.length - 1].classList.add('modal-pop');
+  }
 
   if (activeId){
     const el = document.getElementById(activeId);
@@ -1460,12 +1744,28 @@ async function changePin(){
   }
 }
 
+document.addEventListener('pointerdown', ev => {
+  const el = ev.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  const a = el.dataset.act;
+  if (a === 'backdrop') return;
+  lastPointerBurst = Date.now();
+  spawnTapFX(ev, el, a === 'sky');
+}, { passive: true });
+
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-act]');
   if (!el) return;
   const a = el.dataset.act;
   if (a === 'backdrop'){ if (ev.target === el) closeTop(); return; }
+  if (Date.now() - lastPointerBurst > 350 && !el.disabled){
+    spawnTapFX(ev, el, a === 'sky');
+  }
   switch (a){
+    case 'sky':
+      ui.themeOverride = isNight() ? 'day' : 'night';
+      render();
+      break;
     case 'admin':
       if (ui.saving || ui.pinBusy) break;
       if (ui.mode === 'view'){
@@ -1592,14 +1892,17 @@ document.addEventListener('keydown', ev => {
 // iOS で :active を効かせる
 document.addEventListener('touchstart', () => {}, {passive:true});
 
-// 日付が変わったら更新
+// 日付・時間帯が変わったら更新
 function checkDay(){
   const t = ymd(new Date());
   if (t !== lastDay){
     lastDay = t;
+    ui.themeOverride = null;
     ui.selDate = null;
     subscribeShifts();
     loadHolidays();
+    render();
+  } else if (lastNight !== null && isNight() !== lastNight){
     render();
   }
 }
