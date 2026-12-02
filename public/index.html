@@ -67,13 +67,11 @@
   .tm-y{--bg:#FFF0B3;--bd:#C9A62B;--tx:#5A4300}
   .tm-b{--bg:#D3E6F8;--bd:#6C9ED2;--tx:#14406C}
   .tm-p{--bg:#E4D9F4;--bd:#9279C4;--tx:#3F2775}
-  .tm-full{--bg:#FFE3C4;--bd:#D97724;--tx:#6E2E00}
   .tm-split{--bg:#DCF0E8;--bd:#3C896D;--tx:#144A37}
   .tm-off{--bg:#ECEAE2;--bd:#B5B2A5;--tx:#7A776C}
   body.night .tm-y{--bg:#3B3116;--bd:#B58E2B;--tx:#FFE699}
   body.night .tm-b{--bg:#182D47;--bd:#4B84C4;--tx:#B3D8FF}
   body.night .tm-p{--bg:#2B2042;--bd:#8668C4;--tx:#DFD1FF}
-  body.night .tm-full{--bg:#3D2414;--bd:#D97B30;--tx:#FFD1A3}
   body.night .tm-split{--bg:#143328;--bd:#3E9B79;--tx:#A3EDD1}
   body.night .tm-off{--bg:#1E2434;--bd:#3A435C;--tx:#8E99B5}
   .kind-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.25;border:1.5px solid var(--bd);background:var(--bg);color:var(--tx);white-space:nowrap}
@@ -280,25 +278,18 @@ const fmtT = m => `${Math.floor(m/60)}:${pad(m%60)}`;
 const fmtH = m => { const h = m/60; return (Number.isInteger(h) ? h : h.toFixed(1)) + '時間'; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tone = s => s < 720 ? 'tm-y' : (s < 960 ? 'tm-b' : 'tm-p');
-const slotTag = (s, e) => {
-  if (e != null && s < 960 && e >= 1110) return '通し';
-  if (s < 630) return '朝';
-  if (s < 720) return '昼';
-  if (s < 960) return '午後';
-  return '夜';
-};
+const slotTag = s => s < 630 ? '朝' : (s < 720 ? '昼' : (s < 960 ? '午後' : '夜'));
 const shiftTag = sh => {
   if (!sh) return '休み';
   if (sh.s2 != null){
     const a = slotTag(sh.s), b = slotTag(sh.s2);
     return a !== b ? `${a}・${b}` : '2部';
   }
-  return slotTag(sh.s, sh.e);
+  return slotTag(sh.s);
 };
-const segTone = (s, e) => (e != null && s < 960 && e >= 1110) ? 'tm-full' : tone(s);
 const shiftSegments = sh => !sh ? [] : (sh.s2 != null && sh.e2 != null ? [{ s: sh.s, e: sh.e }, { s: sh.s2, e: sh.e2 }] : [{ s: sh.s, e: sh.e }]);
 const shiftMinutes = sh => shiftSegments(sh).reduce((sum, x) => sum + (x.e - x.s), 0);
-const cardTone = sh => !sh ? 'tm-off' : (sh.s2 != null ? 'tm-split' : segTone(sh.s, sh.e));
+const cardTone = sh => !sh ? 'tm-off' : (sh.s2 != null ? 'tm-split' : tone(sh.s));
 function splitDraftFromSingle(s, e){
   if (s >= 900) return { s1: 660, e1: 870, s2: s, e2: e };
   if (e <= 1020) return { s1: s, e1: e, s2: 1050, e2: 1380 };
@@ -538,7 +529,6 @@ function pickBurstColors(el, night){
     if (cl.contains('tm-y')) return ['#F59E0B','#FCD34D'];
     if (cl.contains('tm-b')) return ['#2B7DE9','#7DC4FF'];
     if (cl.contains('tm-p')) return ['#8B5CF6','#C4B5FD'];
-    if (cl.contains('tm-full')) return ['#F97316','#FDBA74'];
     if (cl.contains('tm-split')) return ['#10B981','#6EE7B7'];
     if (cl.contains('btn-red') || cl.contains('btn-red-line')) return ['#E05246','#FDA4AF'];
     if (cl.contains('btn-blue') || cl.contains('today-btn')) return ['#3B82F6','#93C5FD'];
@@ -1010,7 +1000,6 @@ function legendBarHTML(){
     ['tm-y', '朝・昼'],
     ['tm-b', '午後'],
     ['tm-p', '夜'],
-    ['tm-full', '通し（朝〜夜）'],
     ['tm-split', '昼・夜（2回）']
   ];
   return `<div class="mt-2 flex flex-wrap items-center gap-1.5">` +
@@ -1182,8 +1171,7 @@ function monthBoardHTML(C, selChanged = false){
     </button>`;
 
     const items = working.slice(0, 3).map(({st, sh}) => {
-      const tag = shiftTag(sh);
-      const lbl = sh.s2 != null ? `${tag} ${fmtT(sh.s)}` : (tag === '通し' ? `通し ${fmtT(sh.s)}` : fmtT(sh.s));
+      const lbl = sh.s2 != null ? `${shiftTag(sh)} ${fmtT(sh.s)}` : fmtT(sh.s);
       return `<div class="rounded px-1 py-0.5 text-[11px] font-bold truncate tnum card ${cardTone(sh)}" style="border-width:1px">${esc(st.name)} ${lbl}</div>`;
     }).join('') + (working.length > 3 ? `<div class="text-[11px] font-bold muted-tx px-0.5">+${working.length - 3}人</div>` : '');
 
@@ -1556,7 +1544,7 @@ function editModal(){
     <div class="${swAnim}">
       ${stepper('開始時間','s', e.s, e.s <= 0 || ui.saving, e.s >= 1410 || ui.saving)}
       ${stepper('終了時間','e', e.e, e.e <= e.s + 30 || ui.saving, e.e >= 1440 || ui.saving)}
-      <div class="mt-4 card ${segTone(e.s, e.e)} text-center py-3 text-2xl font-bold tnum">勤務時間　${fmtH(e.e - e.s)}（${slotTag(e.s, e.e)}）</div>
+      <div class="mt-4 card ${tone(e.s)} text-center py-3 text-2xl font-bold tnum">勤務時間　${fmtH(e.e - e.s)}（${slotTag(e.s)}）</div>
       <button class="mt-3 w-full btn btn-white btn-sm h-12 text-base sm:text-lg" style="border-style:dashed" data-act="addsplit" ${ui.saving?'disabled':''}>＋ 昼・夜2回に分ける</button>
     </div>`;
 
