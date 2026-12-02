@@ -33,6 +33,7 @@
   .tm-y{--bg:#FFF0B3;--bd:#C9A62B;--tx:#5A4300}
   .tm-b{--bg:#D3E6F8;--bd:#6C9ED2;--tx:#14406C}
   .tm-p{--bg:#E4D9F4;--bd:#9279C4;--tx:#3F2775}
+  .tm-split{--bg:#DCF0E8;--bd:#3C896D;--tx:#144A37}
   .tm-off{--bg:#ECEAE2;--bd:#B5B2A5;--tx:#7A776C}
 
   /* 立体ボタン */
@@ -131,6 +132,17 @@ const fmtT = m => `${Math.floor(m/60)}:${pad(m%60)}`;
 const fmtH = m => { const h = m/60; return (Number.isInteger(h) ? h : h.toFixed(1)) + '時間'; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tone = s => s < 720 ? 'tm-y' : (s < 960 ? 'tm-b' : 'tm-p');
+const shiftSegments = sh => !sh ? [] : (sh.s2 != null && sh.e2 != null ? [{ s: sh.s, e: sh.e }, { s: sh.s2, e: sh.e2 }] : [{ s: sh.s, e: sh.e }]);
+const shiftMinutes = sh => shiftSegments(sh).reduce((sum, x) => sum + (x.e - x.s), 0);
+const cardTone = sh => !sh ? 'tm-off' : (sh.s2 != null ? 'tm-split' : tone(sh.s));
+function splitDraftFromSingle(s, e){
+  if (s >= 900) return { s1: 660, e1: 870, s2: s, e2: e };
+  if (e <= 1020) return { s1: s, e1: e, s2: 1050, e2: 1380 };
+  if (s <= 840 && e >= 1080) return { s1: s, e1: 870, s2: 1050, e2: e };
+  if (s <= 840) return { s1: s, e1: 870, s2: 1050, e2: 1380 };
+  if (e >= 1080) return { s1: 660, e1: 840, s2: s, e2: e };
+  return { s1: 660, e1: 840, s2: 1050, e2: 1380 };
+}
 let holidays = {};
 const SEASONAL_JP = {
   '12-31': '大晦日',
@@ -210,6 +222,8 @@ const I = {
   x: svg('<path d="M6 6l12 12M18 6L6 18"/>','w-7 h-7'),
   minus: svg('<path d="M5 12h14"/>','w-10 h-10',2),
   plus: svg('<path d="M12 5v14M5 12h14"/>','w-10 h-10',2),
+  minusSm: svg('<path d="M5 12h14"/>','w-6 h-6',2),
+  plusSm: svg('<path d="M12 5v14M5 12h14"/>','w-6 h-6',2),
   back: svg('<path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/>','w-8 h-8')
 };
 
@@ -380,7 +394,12 @@ function subscribeShifts(force = false){
     snap.forEach(d => {
       const v = d.data();
       if (v && typeof v.date === 'string' && typeof v.staffId === 'string' && typeof v.s === 'number' && typeof v.e === 'number'){
-        (next[v.date] = next[v.date] || {})[v.staffId] = { s: v.s, e: v.e };
+        const obj = { s: v.s, e: v.e };
+        if (typeof v.s2 === 'number' && typeof v.e2 === 'number' && v.s2 >= v.e && v.e2 > v.s2){
+          obj.s2 = v.s2;
+          obj.e2 = v.e2;
+        }
+        (next[v.date] = next[v.date] || {})[v.staffId] = obj;
       }
     });
     data.shifts = next;
@@ -472,7 +491,7 @@ async function loadHolidays(force = false){
 const getShift = (key,id) => (data.shifts[key] && data.shifts[key][id]) || null;
 const totals = (id, days) => {
   let n = 0, m = 0;
-  days.forEach(d => { const s = getShift(d.key,id); if (s){ n++; m += s.e - s.s; } });
+  days.forEach(d => { const s = getShift(d.key,id); if (s){ n++; m += shiftMinutes(s); } });
   return {n, m};
 };
 function usual(id, date){
@@ -481,14 +500,21 @@ function usual(id, date){
   let count = {};
   const scan = ks => ks.forEach(k => {
     const s = getShift(k,id);
-    if (s){ const t = s.s + '-' + s.e; count[t] = (count[t]||0) + 1; }
+    if (s){
+      const t = s.s2 != null ? `${s.s}-${s.e}-${s.s2}-${s.e2}` : `${s.s}-${s.e}`;
+      count[t] = (count[t]||0) + 1;
+    }
   });
   scan(keys);
   if (!Object.keys(count).length) scan(Object.keys(data.shifts));
   let best = null, bn = 0;
   Object.keys(count).forEach(t => { if (count[t] > bn){ bn = count[t]; best = t; } });
-  if (best){ const [s,e] = best.split('-').map(Number); return {s,e}; }
-  return {s:1050, e:1380};
+  if (best){
+    const p = best.split('-').map(Number);
+    if (p.length === 4) return { split: true, s1: p[0], e1: p[1], s2: p[2], e2: p[3] };
+    return { split: false, s: p[0], e: p[1] };
+  }
+  return { split: false, s: 1050, e: 1380 };
 }
 
 /* ---------- render ---------- */
@@ -627,6 +653,14 @@ function emptyHTML(adm){
 
 /* --- iPad / wide: 7日 × 全員 --- */
 function cellHTML(sh, adm, id, key){
+  const segs = shiftSegments(sh);
+  if (segs.length === 2){
+    const pills = segs.map(seg =>
+      `<div class="card ${tone(seg.s)} w-full flex-1 rounded-[9px] flex items-center justify-center px-0.5 text-[11px] lg:text-[13px] font-bold leading-none tnum whitespace-nowrap" style="border-width:1.5px">${fmtT(seg.s)}〜${fmtT(seg.e)}</div>`
+    ).join('');
+    if (adm) return `<button class="btn tm-split w-full h-[78px] flex-col gap-1 p-1" data-act="edit" data-id="${esc(id)}" data-date="${key}">${pills}</button>`;
+    return `<div class="h-[78px] flex flex-col gap-1">${pills}</div>`;
+  }
   const t = sh ? tone(sh.s) : 'tm-off';
   const inner = sh
     ? `<span>${fmtT(sh.s)}</span><span class="dash">〜</span><span>${fmtT(sh.e)}</span>`
@@ -673,11 +707,17 @@ function matrixHTML(C){
 function dayCard(st, sh, adm, key, C){
   const t = adm ? totals(st.id, C.days) : null;
   const pLabel = periodLabel(C);
+  const segs = shiftSegments(sh);
   const left = `<div class="text-left min-w-0"><div class="text-xl font-bold break-all leading-tight">${esc(st.name)}</div>${adm ? `<div class="text-sm font-semibold opacity-75 tnum">${pLabel} ${t.n}日・${fmtH(t.m)}</div>` : ''}</div>`;
-  const right = `<div class="text-right shrink-0"><div class="text-xl font-bold tnum">${fmtT(sh.s)}〜${fmtT(sh.e)}</div><div class="text-sm font-semibold opacity-75 tnum">${fmtH(sh.e - sh.s)}</div></div>`;
+  const right = segs.length === 2
+    ? `<div class="text-right shrink-0 space-y-0.5">${segs.map(seg =>
+        `<div><span class="inline-block rounded-md px-1.5 py-0.5 card ${tone(seg.s)} text-sm sm:text-base font-bold tnum leading-tight" style="border-width:1.5px">${fmtT(seg.s)}〜${fmtT(seg.e)}</span></div>`
+      ).join('')}<div class="text-xs sm:text-sm font-semibold opacity-80 tnum">計 ${fmtH(shiftMinutes(sh))}</div></div>`
+    : `<div class="text-right shrink-0"><div class="text-xl font-bold tnum">${fmtT(sh.s)}〜${fmtT(sh.e)}</div><div class="text-sm font-semibold opacity-75 tnum">${fmtH(sh.e - sh.s)}</div></div>`;
+  const cls = cardTone(sh);
   return adm
-    ? `<button class="btn btn-sm ${tone(sh.s)} w-full justify-between gap-3 px-3.5 py-2 min-h-[60px]" data-act="edit" data-id="${esc(st.id)}" data-date="${key}">${left}${right}</button>`
-    : `<div class="card ${tone(sh.s)} flex items-center justify-between gap-3 px-3.5 py-2 min-h-[58px]">${left}${right}</div>`;
+    ? `<button class="btn btn-sm ${cls} w-full justify-between gap-3 px-3.5 py-2 min-h-[60px]" data-act="edit" data-id="${esc(st.id)}" data-date="${key}">${left}${right}</button>`
+    : `<div class="card ${cls} flex items-center justify-between gap-3 px-3.5 py-2 min-h-[58px]">${left}${right}</div>`;
 }
 
 function dayDetailHTML(d, C, tight = false){
@@ -766,9 +806,10 @@ function monthBoardHTML(C){
       <span class="text-[11px] font-bold tnum leading-tight ${sel?'opacity-90':hol?'text-[#C0392B]':working.length?'text-[#1F5FA8]':'opacity-45'}">${hol?'祝 ':''}${working.length}人</span>
     </button>`;
 
-    const items = working.slice(0, 3).map(({st, sh}) =>
-      `<div class="rounded px-1 py-0.5 text-[11px] font-bold truncate tnum card ${tone(sh.s)}" style="border-width:1px">${esc(st.name)} ${fmtT(sh.s)}</div>`
-    ).join('') + (working.length > 3 ? `<div class="text-[11px] font-bold text-[#6B6858] px-0.5">+${working.length - 3}人</div>` : '');
+    const items = working.slice(0, 3).map(({st, sh}) => {
+      const lbl = sh.s2 != null ? `${fmtT(sh.s)}・${fmtT(sh.s2)}` : fmtT(sh.s);
+      return `<div class="rounded px-1 py-0.5 text-[11px] font-bold truncate tnum card ${cardTone(sh)}" style="border-width:1px">${esc(st.name)} ${lbl}</div>`;
+    }).join('') + (working.length > 3 ? `<div class="text-[11px] font-bold text-[#6B6858] px-0.5">+${working.length - 3}人</div>` : '');
 
     const deskStyle = sel
       ? (hol ? 'border-[#C0392B] bg-white ring-2 ring-[#C0392B]' : 'border-[#2B2A26] bg-white ring-2 ring-[#2B2A26]')
@@ -808,31 +849,42 @@ function staffMonthView(id, C){
     const sh = getShift(d.key, id);
     const sel = d.key === ui.selDate;
     const hol = holidayOf(d.key);
-    const toneCls = sh ? tone(sh.s) : 'tm-off';
+    const toneCls = cardTone(sh);
     const ring = sel ? 'ring-2 ring-[#2B2A26]' : (d.isToday ? 'ring-2 ring-[#1F5FA8]' : (hol ? '!border-[#C0392B]' : ''));
+    const body = !sh
+      ? `<div class="my-auto text-xs sm:text-base font-bold opacity-70">休</div>`
+      : sh.s2 != null
+        ? `<div class="my-auto text-[10px] sm:text-xs font-bold leading-tight tnum">
+             <div class="sm:hidden"><div>${fmtT(sh.s)}〜</div><div>${fmtT(sh.s2)}〜</div></div>
+             <div class="hidden sm:block"><div>${fmtT(sh.s)}-${fmtT(sh.e)}</div><div>${fmtT(sh.s2)}-${fmtT(sh.e2)}</div></div>
+           </div>`
+        : `<div class="my-auto text-[11px] sm:text-sm font-bold leading-tight tnum"><div>${fmtT(sh.s)}</div><div>${fmtT(sh.e)}</div></div>`;
     return `<button class="card ${toneCls} ${ring} ${d.isPast&&!sel&&!d.isToday?'past':''} flex flex-col items-center justify-between p-1 sm:p-1.5 min-h-[54px] sm:min-h-[68px] text-center cursor-pointer" data-act="day" data-date="${d.key}">
       <div class="w-full flex items-center justify-between text-xs sm:text-sm font-bold leading-none">
         <span class="${wdc(d)} tnum">${d.day}</span>
         ${d.isToday ? '<span class="rounded bg-[#1F5FA8] text-white px-1 text-[10px]">今日</span>' : (hol ? '<span class="rounded bg-[#C0392B] text-white px-1 text-[10px]">祝</span>' : '')}
       </div>
-      ${sh
-        ? `<div class="my-auto text-[11px] sm:text-sm font-bold leading-tight tnum"><div>${fmtT(sh.s)}</div><div>${fmtT(sh.e)}</div></div>`
-        : `<div class="my-auto text-xs sm:text-base font-bold opacity-70">休</div>`}
+      ${body}
     </button>`;
   }).join('');
 
   // 日付タップ時のみ詳細カードを表示（selDate=nullなら非表示）
   const selDay = ui.selDate ? C.days.find(x => x.key === ui.selDate) : null;
   const selSh = selDay ? getShift(selDay.key, id) : null;
-  const selCard = selDay ? `<div id="dayDetail" class="mt-3 card ${selSh?tone(selSh.s):'tm-off'} p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
+  const selSegs = shiftSegments(selSh);
+  const selCard = selDay ? `<div id="dayDetail" class="mt-3 card ${cardTone(selSh)} p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
     <div class="flex flex-wrap items-center gap-1.5 text-lg sm:text-xl font-bold tnum">
       <span class="${holidayOf(selDay.key)?'text-[#C0392B]':''}">${selDay.m}月${selDay.day}日（${selDay.w}）</span>
       ${selDay.isToday?'<span class="rounded-full bg-[#1F5FA8] text-white text-xs sm:text-sm px-2.5 py-0.5">今日</span>':''}
       ${holPill(selDay.key, 'text-xs sm:text-sm px-2.5 py-0.5')}
     </div>
     <div class="text-right ml-auto">
-      <div class="text-xl sm:text-2xl font-bold tnum">${selSh ? `${fmtT(selSh.s)}〜${fmtT(selSh.e)}` : '休み'}</div>
-      ${selSh ? `<div class="text-sm sm:text-base font-semibold opacity-75 tnum">${fmtH(selSh.e - selSh.s)}</div>` : ''}
+      ${selSegs.length === 2
+        ? `<div class="space-y-1">${selSegs.map(seg =>
+            `<div><span class="inline-block rounded-lg px-2 py-0.5 card ${tone(seg.s)} text-lg sm:text-xl font-bold tnum" style="border-width:1.5px">${fmtT(seg.s)}〜${fmtT(seg.e)}</span></div>`
+          ).join('')}</div><div class="mt-1 text-sm sm:text-base font-semibold opacity-80 tnum">合計 ${fmtH(shiftMinutes(selSh))}</div>`
+        : `<div class="text-xl sm:text-2xl font-bold tnum">${selSh ? `${fmtT(selSh.s)}〜${fmtT(selSh.e)}` : '休み'}</div>
+           ${selSh ? `<div class="text-sm sm:text-base font-semibold opacity-75 tnum">${fmtH(selSh.e - selSh.s)}</div>` : ''}`}
     </div>
   </div>` : '';
 
@@ -855,14 +907,20 @@ function staffView(id, C){
     <span>${esc(st.name)}さん　${label}の出勤 <span class="tnum">${t.n}日</span></span><span class="tnum">合計 ${fmtH(t.m)}</span></div>`;
   h += `<div class="space-y-1.5">` + C.days.map(d => {
     const sh = getShift(d.key, id);
+    const segs = shiftSegments(sh);
     const hol = holidayOf(d.key);
+    const mid = segs.length === 2
+      ? `<div class="grid grid-cols-2 gap-1.5">${segs.map(seg =>
+          `<div class="card ${tone(seg.s)} flex items-center justify-center h-[54px] px-1 text-[13px] sm:text-xl font-bold tnum whitespace-nowrap">${fmtT(seg.s)}〜${fmtT(seg.e)}</div>`
+        ).join('')}</div>`
+      : `<div class="card ${sh?tone(sh.s):'tm-off'} flex items-center justify-center h-[54px] ${sh?'text-xl sm:text-2xl':'text-lg sm:text-xl'} font-bold tnum">${sh ? `${fmtT(sh.s)} 〜 ${fmtT(sh.e)}` : '休み'}</div>`;
     return `<div class="flex items-center gap-2.5 sm:gap-3 rounded-2xl px-2.5 sm:px-3 py-1.5 ${d.isToday?'bg-[#D5E5F6] ring-2 ring-[#1F5FA8]':(hol?'bg-[#FFF5F5]':'')} ${d.isPast?'past':''}">
       <div class="w-14 sm:w-16 shrink-0 text-center leading-tight"><div class="text-lg sm:text-xl font-bold ${wdc(d)}">${d.w}</div><div class="tnum text-sm sm:text-base font-semibold ${hol?'text-[#C0392B]':''}">${d.m}/${d.day}</div></div>
       <div class="flex-1 min-w-0">
-        <div class="card ${sh?tone(sh.s):'tm-off'} flex items-center justify-center h-[54px] ${sh?'text-xl sm:text-2xl':'text-lg sm:text-xl'} font-bold tnum">${sh ? `${fmtT(sh.s)} 〜 ${fmtT(sh.e)}` : '休み'}</div>
+        ${mid}
         ${hol ? `<div class="mt-0.5 text-center text-xs font-bold text-[#C0392B]">${esc(hol)}</div>` : ''}
       </div>
-      <div class="w-[68px] sm:w-[76px] shrink-0 text-right tnum text-base sm:text-lg font-bold">${sh ? fmtH(sh.e - sh.s) : ''}</div>
+      <div class="w-[68px] sm:w-[76px] shrink-0 text-right tnum text-base sm:text-lg font-bold">${sh ? fmtH(shiftMinutes(sh)) : ''}</div>
     </div>`;
   }).join('') + `</div></div>`;
   return h;
@@ -1070,10 +1128,50 @@ function stepper(label, f, val, minDis, maxDis){
   </div>`;
 }
 
+function miniStepper(label, f, val, minDis, maxDis){
+  return `<div class="flex items-center justify-between gap-2">
+    <span class="text-base font-bold w-10 shrink-0">${label}</span>
+    <div class="flex items-center gap-2 flex-1 justify-end">
+      <button class="btn btn-white btn-sm px-0 shrink-0" style="width:52px;height:46px" data-act="step" data-f="${f}" data-d="-30" ${minDis?'disabled':''} aria-label="30分前へ">${I.minusSm}</button>
+      <div class="w-[88px] text-center text-2xl sm:text-3xl font-bold tnum leading-none">${fmtT(val)}</div>
+      <button class="btn btn-white btn-sm px-0 shrink-0" style="width:52px;height:46px" data-act="step" data-f="${f}" data-d="30" ${maxDis?'disabled':''} aria-label="30分後へ">${I.plusSm}</button>
+    </div>
+  </div>`;
+}
+
 function editModal(){
   const e = ui.edit, st = data.staff.find(s => s.id === e.id);
   if (!st){ ui.edit = null; return ''; }
   const dt = parseKey(e.date), w = WD[(dt.getDay()+6)%7];
+  const body = e.split ? `
+    <div class="mt-3 space-y-2.5">
+      <div class="card ${tone(e.s1)} p-3">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="text-lg font-bold tnum">シフト① <span class="text-sm font-semibold opacity-80">（${fmtH(e.e1 - e.s1)}）</span></div>
+          <button class="btn btn-white btn-sm px-2.5 text-sm" style="min-height:34px" data-act="delsplit" data-slot="1" ${ui.saving?'disabled':''}>この枠を消す</button>
+        </div>
+        <div class="space-y-1.5">
+          ${miniStepper('開始', 's1', e.s1, e.s1 <= 0 || ui.saving, e.s1 >= e.s2 - 60 || ui.saving)}
+          ${miniStepper('終了', 'e1', e.e1, e.e1 <= e.s1 + 30 || ui.saving, e.e1 >= e.s2 - 30 || ui.saving)}
+        </div>
+      </div>
+      <div class="card ${tone(e.s2)} p-3">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="text-lg font-bold tnum">シフト② <span class="text-sm font-semibold opacity-80">（${fmtH(e.e2 - e.s2)}）</span></div>
+          <button class="btn btn-white btn-sm px-2.5 text-sm" style="min-height:34px" data-act="delsplit" data-slot="2" ${ui.saving?'disabled':''}>この枠を消す</button>
+        </div>
+        <div class="space-y-1.5">
+          ${miniStepper('開始', 's2', e.s2, e.s2 <= e.e1 + 30 || ui.saving, e.s2 >= 1410 || ui.saving)}
+          ${miniStepper('終了', 'e2', e.e2, e.e2 <= e.s2 + 30 || ui.saving, e.e2 >= 1440 || ui.saving)}
+        </div>
+      </div>
+    </div>
+    <div class="mt-3 card tm-split text-center py-2.5 text-xl font-bold tnum">合計勤務時間　${fmtH((e.e1 - e.s1) + (e.e2 - e.s2))}</div>` : `
+    ${stepper('開始時間','s', e.s, e.s <= 0 || ui.saving, e.s >= 1410 || ui.saving)}
+    ${stepper('終了時間','e', e.e, e.e <= e.s + 30 || ui.saving, e.e >= 1440 || ui.saving)}
+    <div class="mt-4 card ${tone(e.s)} text-center py-3 text-2xl font-bold tnum">勤務時間　${fmtH(e.e - e.s)}</div>
+    <button class="mt-3 w-full btn btn-white btn-sm h-12 text-base sm:text-lg" style="border-style:dashed" data-act="addsplit" ${ui.saving?'disabled':''}>＋ 昼・夜2回に分ける</button>`;
+
   return `<div class="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/45" data-act="backdrop">
     <div class="w-full max-w-md bg-[#FBFAF6] rounded-t-3xl md:rounded-3xl border-2 border-[#2B2A26] px-4 pt-4" style="padding-bottom:max(1rem,env(safe-area-inset-bottom));max-height:100dvh;overflow-y:auto" role="dialog" aria-modal="true">
       <div class="flex items-start justify-between gap-3">
@@ -1081,9 +1179,7 @@ function editModal(){
         <button class="btn btn-white px-0 shrink-0" style="width:56px" data-act="close" ${ui.saving?'disabled':''} aria-label="閉じる">${I.x}</button>
       </div>
       ${e.hint ? '<div class="mt-1 text-base font-semibold text-[#6B6858]">いつもの時間を入れています</div>' : ''}
-      ${stepper('開始時間','s', e.s, e.s <= 0 || ui.saving, e.s >= 1410 || ui.saving)}
-      ${stepper('終了時間','e', e.e, e.e <= e.s + 30 || ui.saving, e.e >= 1440 || ui.saving)}
-      <div class="mt-4 card ${tone(e.s)} text-center py-3 text-2xl font-bold tnum">勤務時間　${fmtH(e.e - e.s)}</div>
+      ${body}
       ${ui.editErr ? `<div class="mt-3 text-base font-bold text-[#B3402F] text-center">${esc(ui.editErr)}</div>` : ''}
       <div class="mt-4 grid grid-cols-2 gap-3">
         <button class="btn btn-white h-16 text-xl" data-act="rest" ${ui.saving?'disabled':''}>休みにする</button>
@@ -1229,12 +1325,10 @@ async function saveShift(e){
   if (ui.saving) return;
   ui.saving = true; ui.editErr = ''; renderModal();
   try{
-    await setDoc(doc(db, 'shifts', `${e.date}_${e.id}`), {
-      date: e.date,
-      staffId: e.id,
-      s: e.s,
-      e: e.e
-    });
+    const payload = e.split
+      ? { date: e.date, staffId: e.id, s: e.s1, e: e.e1, s2: e.s2, e2: e.e2 }
+      : { date: e.date, staffId: e.id, s: e.s, e: e.e };
+    await setDoc(doc(db, 'shifts', `${e.date}_${e.id}`), payload);
     ui.edit = null;
   }catch(err){
     if (!handleWriteError(err)) ui.editErr = '保存に失敗しました（通信または権限を確認してください）';
@@ -1409,18 +1503,61 @@ document.addEventListener('click', ev => {
     case 'edit': {
       const id = el.dataset.id, date = el.dataset.date, sh = getShift(date, id);
       ui.editErr = '';
-      if (sh) ui.edit = {id, date, s:sh.s, e:sh.e, hint:false};
-      else { const u = usual(id, date); ui.edit = {id, date, s:u.s, e:u.e, hint:true}; }
+      if (sh){
+        ui.edit = sh.s2 != null
+          ? { id, date, split: true, s1: sh.s, e1: sh.e, s2: sh.s2, e2: sh.e2, hint: false }
+          : { id, date, split: false, s: sh.s, e: sh.e, hint: false };
+      } else {
+        const u = usual(id, date);
+        ui.edit = u.split
+          ? { id, date, split: true, s1: u.s1, e1: u.e1, s2: u.s2, e2: u.e2, hint: true }
+          : { id, date, split: false, s: u.s, e: u.e, hint: true };
+      }
+      renderModal(); break;
+    }
+    case 'addsplit': {
+      if (ui.saving || !ui.edit || ui.edit.split) break;
+      const e = ui.edit;
+      const d = splitDraftFromSingle(e.s, e.e);
+      ui.edit = { id: e.id, date: e.date, split: true, s1: d.s1, e1: d.e1, s2: d.s2, e2: d.e2, hint: false };
+      ui.editErr = '';
+      renderModal(); break;
+    }
+    case 'delsplit': {
+      if (ui.saving || !ui.edit || !ui.edit.split) break;
+      const e = ui.edit;
+      const keepFirst = el.dataset.slot === '2';
+      ui.edit = {
+        id: e.id, date: e.date, split: false,
+        s: keepFirst ? e.s1 : e.s2,
+        e: keepFirst ? e.e1 : e.e2,
+        hint: false
+      };
+      ui.editErr = '';
       renderModal(); break;
     }
     case 'step': {
-      if (ui.saving) break;
-      const e = ui.edit, d = +el.dataset.d;
-      if (el.dataset.f === 's'){
-        e.s = Math.min(1410, Math.max(0, e.s + d));
-        if (e.s >= e.e) e.e = Math.min(1440, e.s + 30);
+      if (ui.saving || !ui.edit) break;
+      const e = ui.edit, d = +el.dataset.d, f = el.dataset.f;
+      if (!e.split){
+        if (f === 's'){
+          e.s = Math.min(1410, Math.max(0, e.s + d));
+          if (e.s >= e.e) e.e = Math.min(1440, e.s + 30);
+        } else {
+          e.e = Math.min(1440, Math.max(e.s + 30, e.e + d));
+        }
       } else {
-        e.e = Math.min(1440, Math.max(e.s + 30, e.e + d));
+        if (f === 's1'){
+          e.s1 = Math.min(e.s2 - 60, Math.max(0, e.s1 + d));
+          if (e.s1 >= e.e1) e.e1 = Math.min(e.s2 - 30, e.s1 + 30);
+        } else if (f === 'e1'){
+          e.e1 = Math.min(e.s2 - 30, Math.max(e.s1 + 30, e.e1 + d));
+        } else if (f === 's2'){
+          e.s2 = Math.min(1410, Math.max(e.e1 + 30, e.s2 + d));
+          if (e.s2 >= e.e2) e.e2 = Math.min(1440, e.s2 + 30);
+        } else if (f === 'e2'){
+          e.e2 = Math.min(1440, Math.max(e.s2 + 30, e.e2 + d));
+        }
       }
       e.hint = false; ui.editErr = ''; renderModal(); break;
     }

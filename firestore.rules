@@ -69,8 +69,10 @@ service cloud.firestore {
     //     Fields:
     //       - date: string (required, immutable, YYYY-MM-DD) - shift date key
     //       - staffId: string (required, immutable, ^s[a-zA-Z0-9_-]{1,40}$) - staff ref
-    //       - s: int (required, 0..1410, multiple of 30) - start minutes from 00:00
-    //       - e: int (required, s+30..1440, multiple of 30) - end minutes from 00:00
+    //       - s: int (required, 0..1410 single / 0..1350 split, multiple of 30) - shift 1 start minutes from 00:00
+    //       - e: int (required, s+30..1440 single / s+30..1380 split, multiple of 30) - shift 1 end minutes from 00:00
+    //       - s2: int (optional, paired with e2; e+30..1410, multiple of 30) - shift 2 start minutes from 00:00
+    //       - e2: int (optional, paired with s2; s2+30..1440, multiple of 30) - shift 2 end minutes from 00:00
     //
     // ===============================================================
 
@@ -274,13 +276,25 @@ service cloud.firestore {
              data.order <= 9007199254740991;
     }
 
-    function isValidShift(data, shiftId) {
+    function isValidSingleShift(data) {
       return hasExactFields(['date', 'staffId', 's', 'e']) &&
-             isValidDateKey(data.date) &&
-             isValidStaffId(data.staffId) &&
-             shiftId == data.date + '_' + data.staffId &&
              isHalfHourStep(data.s, 0, 1410) &&
              isHalfHourStep(data.e, data.s + 30, 1440);
+    }
+
+    function isValidSplitShift(data) {
+      return hasExactFields(['date', 'staffId', 's', 'e', 's2', 'e2']) &&
+             isHalfHourStep(data.s, 0, 1350) &&
+             isHalfHourStep(data.e, data.s + 30, 1380) &&
+             isHalfHourStep(data.s2, data.e + 30, 1410) &&
+             isHalfHourStep(data.e2, data.s2 + 30, 1440);
+    }
+
+    function isValidShift(data, shiftId) {
+      return (isValidSingleShift(data) || isValidSplitShift(data)) &&
+             isValidDateKey(data.date) &&
+             isValidStaffId(data.staffId) &&
+             shiftId == data.date + '_' + data.staffId;
     }
 
     // ===============================================================
